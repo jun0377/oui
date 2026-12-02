@@ -189,7 +189,7 @@
                         <div class="table-cell"><div class="cell-zh">跟踪区码</div><div class="cell-en">TAC</div></div>
                         <div class="table-cell"><div class="cell-zh">信号强度</div><div class="cell-en">RSRP/dBm</div></div>
                         <div class="table-cell"><div class="cell-zh">信号质量</div><div class="cell-en">RSRQ/dB</div></div>
-                        <div class="table-cell" v-if="monsc.cell.type === 'nr'"><div class="cell-zh">信号与干扰比</div><div class="cell-en">SINR/dBm</div></div>
+                        <div class="table-cell" v-if="monsc.cell.type === 'nr'"><div class="cell-zh">信噪比</div><div class="cell-en">SINR/dBm</div></div>
                         <div class="table-cell" v-if="monsc.cell.type === 'lte'"><div class="cell-zh">接收信号强度</div><div class="cell-en">RSSI/dBm</div></div>
                       </div>
                       <div class="table-row">
@@ -253,6 +253,7 @@
                 </template>
               </div>
             </div>
+            <div v-if="!atLogExpanded" class="at-log-hint">双击放大</div>
             <div class="at-log-actions" @dblclick.stop>
               <el-button v-if="atLogExpanded" size="small" @click.stop="closeAtLogExpand">关闭</el-button>
               <el-button size="small" :type="atLogErrorOnly ? 'danger' : 'default'" @click.stop="atLogErrorOnly = !atLogErrorOnly">
@@ -700,7 +701,7 @@
                           <div class="table-cell"><div class="cell-zh">跟踪区码</div><div class="cell-en">TAC</div></div>
                           <div class="table-cell"><div class="cell-zh">信号强度</div><div class="cell-en">RSRP/dBm</div></div>
                           <div class="table-cell"><div class="cell-zh">信号质量</div><div class="cell-en">RSRQ/dB</div></div>
-                          <div class="table-cell" v-if="monsc.cell.type === 'nr'"><div class="cell-zh">信号与干扰比</div><div class="cell-en">SINR/dB</div></div>
+                          <div class="table-cell" v-if="monsc.cell.type === 'nr'"><div class="cell-zh">信噪比</div><div class="cell-en">SINR/dB</div></div>
                           <div class="table-cell" v-if="monsc.cell.type === 'lte'"><div class="cell-zh">接收信号强度</div><div class="cell-en">RSSI/dBm</div></div>
                         </div>
                         <div class="table-row">
@@ -1962,6 +1963,26 @@ export default {
   grid-column: 1 / -1;
 }
 
+/* 驻留小区表格列较多: 压缩单元格使其自适应卡片宽度, 避免出现横向滚动条 */
+.resident-card .table-scroll {
+  overflow-x: hidden;
+}
+
+.resident-card .sim-cell-table {
+  min-width: 0;
+}
+
+.resident-card .table-row {
+  gap: var(--oui-space-1);
+}
+
+.resident-card .table-cell {
+  min-width: 0;
+  padding-right: 2px;
+  padding-left: 2px;
+  overflow-wrap: anywhere;
+}
+
 .status-tab-actions {
   grid-column: 1 / -1;
 }
@@ -2665,6 +2686,13 @@ export default {
   border-radius: var(--oui-radius-sm);
   color: var(--el-color-warning-light-3);
   background: var(--term-res-bg);
+}
+
+.at-log-hint {
+  margin-top: calc(var(--oui-space-1) * -1);
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+  text-align: right;
 }
 
 .at-log-actions {
