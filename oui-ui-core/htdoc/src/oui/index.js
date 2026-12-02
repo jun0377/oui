@@ -8,7 +8,8 @@ import { useDark } from '@vueuse/core'
 import * as Vue from 'vue'
 import axios from 'axios'
 import md5 from 'js-md5'
-import i18n from '../i18n'
+import { ElMessageBox } from 'element-plus'
+import i18n, { normalizeLocale } from '../i18n'
 
 const isDark = useDark()
 
@@ -43,6 +44,11 @@ class Oui {
       hostname: '' // 主机名
     })
 
+    // 全局未保存修改标记, 由各配置页维护, 壳层据此拦截路由跳转/关闭
+    this.unsaved = reactive({
+      dirty: false
+    })
+
     // 暗色主题计算属性
     this.state.isDark = computed({
       // 是否使用暗色主题
@@ -72,17 +78,15 @@ class Oui {
     // 初始化完成处理
     Promise.all(p).then(results => {
 
-      // 处理语言设置
+      // 处理语言设置: 仅保留 English / 简体中文
       let locale = results[0].locale
       if (!locale)
         locale = 'auto'
+      if (locale !== 'auto' && !i18n.global.availableLocales.includes(locale))
+        locale = normalizeLocale(locale)
 
       this.state.locale = locale
-
-      if (locale === 'auto')
-        i18n.global.locale = navigator.language // 使用浏览器语言
-      else
-        i18n.global.locale = locale // 使用指定语言
+      i18n.global.locale = locale === 'auto' ? normalizeLocale('auto') : locale
 
       // 处理主题设置
       this.state.isDark = results[1].theme === 'dark'
@@ -303,13 +307,37 @@ class Oui {
 
     this.state.locale = locale
 
-    if (locale === 'auto') {
-      let language = navigator.language
-      if (language === 'en-US')
-        language = 'en'
-      i18n.global.locale = language
-    } else {
+    if (locale === 'auto')
+      i18n.global.locale = normalizeLocale('auto')
+    else
       i18n.global.locale = locale
+  }
+
+  // 设置当前页面是否有未保存修改
+  setUnsaved(dirty) {
+    this.unsaved.dirty = !!dirty
+  }
+
+  // 未保存修改确认; keepDirty 为 true 时仅提醒, 不丢弃修改(用于页签切换)
+  async confirmUnsaved(keepDirty = false) {
+    if (!this.unsaved.dirty)
+      return true
+
+    try {
+      await ElMessageBox.confirm(
+        i18n.global.t(keepDirty ? 'UnsavedSwitchMessage' : 'UnsavedChangesMessage'),
+        i18n.global.t('UnsavedChangesTitle'),
+        {
+          confirmButtonText: i18n.global.t(keepDirty ? 'UnsavedSwitchConfirm' : 'UnsavedChangesLeave'),
+          cancelButtonText: i18n.global.t('UnsavedChangesStay'),
+          type: 'warning'
+        }
+      )
+      if (!keepDirty)
+        this.unsaved.dirty = false
+      return true
+    } catch {
+      return false
     }
   }
 

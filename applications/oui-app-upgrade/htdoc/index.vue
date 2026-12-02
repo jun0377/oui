@@ -1,53 +1,66 @@
 <template>
-  <div class="upgrade-page">
-    <el-card class="mode-card mode-panel">
-      <div class="mode-panel-body">
-        <div class="upgrade-grid">
-          <div class="upgrade-version-card home-metric-card home-metric-card-primary is-accent-blue">
-            <div class="home-metric-head">
-              <div class="home-metric-title">{{ $t('Current version') }}</div>
+  <div class="oui-page">
+    <div class="oui-page-header">
+      <div class="oui-page-heading">
+        <h1 class="oui-page-title">系统升级</h1>
+        <div class="oui-page-desc">查看当前固件版本并上传升级包</div>
+      </div>
+    </div>
+
+    <div class="upgrade-grid">
+      <section class="oui-section">
+        <div class="oui-section-header">
+          <span class="oui-section-title">版本信息</span>
+        </div>
+        <div class="oui-section-body">
+          <div v-if="versionInfo" class="upgrade-version-list">
+            <div class="upgrade-version-item">
+              <span class="upgrade-version-label">当前版本</span>
+              <span class="upgrade-version-value oui-mono">{{ versionInfo.version || '-' }}</span>
             </div>
-            <div v-if="versionInfo" class="home-metric-subtitle">
-              <div class="upgrade-version-item">
-                <span class="upgrade-version-label">当前版本:</span>
-                <span class="upgrade-version-value">{{ versionInfo.version || '-' }}</span>
-              </div>
-              <div class="upgrade-version-item">
-                <span class="upgrade-version-label">构建时间:</span>
-                <span>{{ versionInfo.build_timestamp || '-' }}</span>
-              </div>
-              <div class="upgrade-version-item">
-                <span class="upgrade-version-label">Commit ID:</span>
-                <span class="upgrade-version-commit">{{ versionInfo.commit || '-' }}</span>
-              </div>
+            <div class="upgrade-version-item">
+              <span class="upgrade-version-label">构建时间</span>
+              <span class="upgrade-version-value">{{ versionInfo.build_timestamp || '-' }}</span>
             </div>
-            <div v-else class="home-metric-subtitle">
-              <span class="upgrade-version-loading">{{ $t('Loading') }}...</span>
+            <div class="upgrade-version-item">
+              <span class="upgrade-version-label">Commit ID</span>
+              <span class="upgrade-version-value oui-mono">{{ versionInfo.commit || '-' }}</span>
             </div>
           </div>
-
-          <div class="upgrade-upload-card home-metric-card home-metric-card-primary is-accent-violet">
-            <div class="home-metric-head">
-              <div class="home-metric-title">上传升级包</div>
-            </div>
-            <div class="upgrade-upload-body">
-              <el-upload
-                v-loading="loading"
-                drag
-                action="/oui-upload"
-                :data="{sid: $oui.state.sid, path: '/tmp/firmware.bin'}"
-                :show-file-list="false"
-                :on-success="onUploadSuccess"
-                :before-upload="() => loading = true"
-              >
-                <el-icon size="30"><upload-filled/></el-icon>
-                <div class="upgrade-upload-text">{{ $t('Click or drag files to this area to upload') }}</div>
-              </el-upload>
-            </div>
+          <div v-else class="oui-muted">
+            {{ $t('Loading') }}...
           </div>
         </div>
-      </div>
-    </el-card>
+      </section>
+
+      <section class="oui-section">
+        <div class="oui-section-header">
+          <span class="oui-section-title">上传升级包</span>
+        </div>
+        <div class="oui-section-body">
+          <div class="upgrade-upload-body">
+            <el-upload
+              v-loading="loading"
+              drag
+              action="/oui-upload"
+              :data="{sid: $oui.state.sid, path: '/tmp/firmware.bin'}"
+              :show-file-list="false"
+              :on-success="onUploadSuccess"
+              :before-upload="() => loading = true"
+            >
+              <el-icon size="30"><upload-filled/></el-icon>
+              <div class="upgrade-upload-text">{{ $t('Click or drag files to this area to upload') }}</div>
+            </el-upload>
+          </div>
+
+          <div class="oui-actionbar">
+            <el-button type="primary" :disabled="!md5" @click="modalConfirm = true">
+              {{ $t('Upgrade') }}
+            </el-button>
+          </div>
+        </div>
+      </section>
+    </div>
 
     <el-dialog v-model="modalConfirm" :title="$t('Upgrade')">
       <el-space direction="vertical" fill>
@@ -140,140 +153,61 @@ export default {
 <i18n src="./locale.json"/>
 
 <style scoped>
-/* ---- 与首页一致的基础布局 ---- */
-.upgrade-page {
-  width: 100%;
-}
-
-.mode-card {
-  width: 100%;
-}
-
-.mode-panel {
-  border-radius: 12px;
-  border: 0;
-  box-shadow: none;
-}
-
-.mode-panel-body {
-  padding: 6px 4px;
-}
-
-/* ---- 网格布局 ---- */
 .upgrade-grid {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 16px;
-}
-
-/* ---- 卡片基础样式（与首页 home-metric-card 一致） ---- */
-.home-metric-card {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  padding: 18px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 16px;
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
-}
-
-.home-metric-card::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4px;
-  border-radius: 16px 0 0 16px;
-  background: #cbd5e1;
-}
-
-.home-metric-card-primary {
-  min-height: 168px;
-}
-
-.home-metric-card.is-accent-blue::before {
-  background: #3b82f6;
-}
-
-.home-metric-card.is-accent-violet::before {
-  background: #8b5cf6;
-}
-
-/* ---- 卡片头部 ---- */
-.home-metric-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.home-metric-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-.home-metric-subtitle {
-  margin-top: 4px;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--oui-space-4);
+  align-items: start;
 }
 
 /* ---- 版本信息 ---- */
-.upgrade-version-card .home-metric-subtitle {
-  margin-top: 16px;
+.upgrade-version-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--oui-space-3);
 }
 
 .upgrade-version-item {
-  display: flex;
-  gap: 8px;
-  line-height: 22px;
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  gap: var(--oui-space-3);
+  font-size: var(--oui-font-body);
+  line-height: 1.5;
 }
 
 .upgrade-version-label {
-  color: var(--el-text-color-placeholder);
-  min-width: 60px;
+  color: var(--oui-text-3);
 }
 
 .upgrade-version-value {
-  font-weight: 600;
-}
-
-.upgrade-version-commit {
-  font-family: monospace;
-  color: #3b82f6;
-}
-
-.upgrade-version-loading {
-  color: var(--el-text-color-placeholder);
+  overflow: hidden;
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-body);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ---- 上传区域 ---- */
-.upgrade-upload-body {
-  margin-top: 12px;
-  flex: 1;
-  display: flex;
-  align-items: center;
-}
-
 .upgrade-upload-body :deep(.el-upload) {
   width: 100%;
 }
 
 .upgrade-upload-body :deep(.el-upload-dragger) {
   width: 100%;
-  padding: 24px 20px;
-  border-radius: 12px;
+  padding: var(--oui-space-5) var(--oui-space-4);
+  border-radius: var(--oui-radius);
 }
 
 .upgrade-upload-text {
-  margin-top: 8px;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
+  margin-top: var(--oui-space-2);
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-body);
 }
 
+@media (max-width: 768px) {
+  .upgrade-grid {
+    grid-template-columns: 1fr;
+  }
+}
 </style>

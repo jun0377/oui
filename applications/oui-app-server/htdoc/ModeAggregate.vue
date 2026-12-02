@@ -1,68 +1,64 @@
 <template>
-  <div class="server-section">
-    <el-card class="mode-card mode-panel mode-panel-aggregate">
-      <template #header>
-        <div class="card-header">
-          <div>
-            <div class="mode-panel-title">聚合模式</div>
-            <div class="mode-panel-subtitle">聚合多条链路带宽,需要连接聚合服务器,带宽高,延时会有所增加</div>
+  <section class="oui-section">
+    <div class="oui-section-header">
+      <div class="oui-page-heading">
+        <span class="oui-section-title">聚合模式</span>
+        <span class="oui-page-desc">聚合多条链路带宽，需要连接聚合服务器，带宽高，延时会有所增加。</span>
+      </div>
+    </div>
+    <div class="oui-section-body">
+      <div class="aggregate-grid">
+        <el-form :model="ServerConfig" :rules="rules" ref="serverForm" label-width="120px" label-position="left" hide-required-asterisk class="config-form">
+          <el-form-item :label="$t('服务器IP')" prop="ip">
+            <el-input v-model="ServerConfig.ip" class="server-ip-input" :placeholder="$t('请输入服务器IP')" @focus="isEditing = true" @blur="isEditing = false" @input="handleServerIpInput"/>
+          </el-form-item>
+          <el-form-item :label="$t('服务器端口')">
+            <el-input-number v-model="ServerConfig.port" class="server-port-input" :min="0" :max="65535" :controls="false" disabled/>
+          </el-form-item>
+          <el-form-item :label="$t('传输模式')">
+            <el-radio-group v-model="ServerConfig.transport" class="transport-group" @change="markUnsavedChanges">
+              <el-radio value="tcp">TCP</el-radio>
+              <el-radio value="udp">UDP</el-radio>
+            </el-radio-group>
+          </el-form-item>
+
+          <div class="oui-actionbar">
+            <el-button type="primary" :loading="saving" @click="saveConfig">{{ $t('保存 & 应用') }}</el-button>
           </div>
-        </div>
-      </template>
-      <div class="mode-panel-body">
-        <div class="server-section aggregate-section aggregate-split">
-          <div class="server-settings-card">
-            <el-form :model="ServerConfig" :rules="rules" ref="serverForm" label-width="120px" label-position="left" hide-required-asterisk class="config-form">
-              <el-form-item :label="$t('服务器IP')" prop="ip">
-                <el-input v-model="ServerConfig.ip" class="server-ip-input" :placeholder="$t('请输入服务器IP')" @focus="isEditing = true" @blur="isEditing = false" @input="handleServerIpInput"/>
-              </el-form-item>
-              <el-form-item :label="$t('服务器端口')">
-                <el-input-number v-model="ServerConfig.port" :min="0" :max="65535" :controls="false" disabled/>
-              </el-form-item>
-              <el-form-item :label="$t('传输模式')">
-                <el-radio-group v-model="ServerConfig.transport" class="transport-group" @change="markUnsavedChanges">
-                  <el-radio value="tcp">TCP</el-radio>
-                  <el-radio value="udp">UDP</el-radio>
-                </el-radio-group>
-              </el-form-item>
+        </el-form>
 
-              <el-form-item>
-                <el-button type="primary" :loading="saving" @click="saveConfig">{{ $t('保存 & 应用') }}</el-button>
-              </el-form-item>
-            </el-form>
+        <div class="aggregate-status">
+          <div class="oui-page-heading">
+            <span class="oui-section-title">连接详情</span>
+            <span class="oui-page-desc">聚合服务器的实时连接状态</span>
           </div>
 
-          <div class="aggregate-v-divider" aria-hidden="true"></div>
-
-          <div class="server-status-card">
-            <div class="status-info">
-              <el-descriptions :column="1" border>
-                <el-descriptions-item :label="$t('连接状态')">
-                  <el-tag :class="{ 'blink-bg': !serverStatus.checked }" :type="getStatusTagType()">
-                    {{ getConnectionStatusText() }}
-                  </el-tag>
-                </el-descriptions-item>
-                <el-descriptions-item :label="$t('延时')">
-                  <el-tag :type="getRttTagType(serverStatus.rtt)">
-                    {{ getRttText() }}
-                  </el-tag>
-                </el-descriptions-item>
-                <el-descriptions-item :label="$t('服务器节点')">
-                  <el-tag type="info">{{ serverStatus.location || '-' }}</el-tag>
-                </el-descriptions-item>
-                <el-descriptions-item :label="$t('服务器版本')">
-                  <el-tag type="info">{{ serverStatus.version || '-' }}</el-tag>
-                </el-descriptions-item>
-                <el-descriptions-item :label="$t('服务器公告')">
-                  <el-tag type="info">{{ serverStatus.notice || '-' }}</el-tag>
-                </el-descriptions-item>
-              </el-descriptions>
+          <div class="aggregate-status-list">
+            <div class="aggregate-status-row">
+              <span class="aggregate-status-label">{{ $t('连接状态') }}</span>
+              <span class="oui-status" :class="'is-' + getStatusTagType()">{{ getConnectionStatusText() }}</span>
+            </div>
+            <div class="aggregate-status-row">
+              <span class="aggregate-status-label">{{ $t('延时') }}</span>
+              <span class="oui-status" :class="'is-' + getRttTagType(serverStatus.rtt)">{{ getRttText() }}</span>
+            </div>
+            <div class="aggregate-status-row">
+              <span class="aggregate-status-label">{{ $t('服务器节点') }}</span>
+              <span class="aggregate-status-value">{{ serverStatus.location || '-' }}</span>
+            </div>
+            <div class="aggregate-status-row">
+              <span class="aggregate-status-label">{{ $t('服务器版本') }}</span>
+              <span class="aggregate-status-value">{{ serverStatus.version || '-' }}</span>
+            </div>
+            <div class="aggregate-status-row">
+              <span class="aggregate-status-label">{{ $t('服务器公告') }}</span>
+              <span class="aggregate-status-value">{{ serverStatus.notice || '-' }}</span>
             </div>
           </div>
         </div>
       </div>
-    </el-card>
-  </div>
+    </div>
+  </section>
 </template>
 
 <script>
@@ -128,11 +124,21 @@ export default {
       return String(value || '').trim()
     },
     runAfterFirstFrame(fn) {
-      if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(() => requestAnimationFrame(() => fn()))
-      } else {
-        setTimeout(() => fn(), 0)
+      let called = false
+      const run = () => {
+        if (called)
+          return
+        called = true
+        fn()
       }
+
+      if (typeof requestAnimationFrame === 'function')
+        requestAnimationFrame(() => requestAnimationFrame(run))
+      else
+        setTimeout(run, 0)
+
+      // 后台标签页/无渲染环境可能暂停 rAF, 超时兜底保证页面能完成初始化
+      setTimeout(run, 100)
     },
     startAll() {
       if (!this.stopped)
@@ -182,6 +188,8 @@ export default {
         const transport = String(config.transport || '').trim().toLowerCase()
         // 默认使用 TCP: 只有明确返回 udp 才切换到 UDP
         this.ServerConfig.transport = transport === 'udp' ? 'udp' : 'tcp'
+        this.hasUnsavedChanges = false
+        this.$oui.setUnsaved(false)
       }).catch(() => {})
     },
     // 获取状态信息
@@ -224,6 +232,7 @@ export default {
             return
           }
           this.hasUnsavedChanges = false
+          this.$oui.setUnsaved(false)
           this.$message({
             message: this.$t('保存成功'),
             type: 'success'
@@ -369,109 +378,88 @@ export default {
     },
     markUnsavedChanges() {
       this.hasUnsavedChanges = true
+      this.$oui.setUnsaved(true)
     }
   }
 }
 </script>
 
 <style scoped>
-.server-section {
-  width: 100%;
-}
-
-.mode-card {
-  width: 100%;
-}
-
-.mode-panel {
-  position: relative;
-  box-sizing: border-box;
-  border-radius: 16px;
-  border: 1px solid var(--el-border-color);
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
-  overflow: hidden;
-}
-
-.mode-panel::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4px;
-  border-radius: 16px 0 0 16px;
-  background: #cbd5e1;
-}
-
-.mode-panel-aggregate::before {
-  background: #8b5cf6;
-}
-
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-}
-
-.mode-panel-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--el-text-color-primary);
-  line-height: 1.2;
-}
-
-.mode-panel-subtitle {
-  margin-top: 6px;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
-  line-height: 1.4;
-}
-
-.mode-panel-body {
-  padding: 2px 0 0;
-}
-
-.aggregate-split {
+.aggregate-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
-  gap: 18px;
-  align-items: stretch;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  align-items: start;
 }
 
-.aggregate-v-divider {
-  width: 1px;
-  background: linear-gradient(
-    180deg,
-    rgba(148, 163, 184, 0) 0%,
-    rgba(148, 163, 184, 0.45) 20%,
-    rgba(148, 163, 184, 0.45) 80%,
-    rgba(148, 163, 184, 0) 100%
-  );
-  border-radius: 999px;
-}
-
-.server-settings-card,
-.server-status-card {
-  position: relative;
+.aggregate-grid > .config-form {
   min-width: 0;
-  padding: 4px 0;
-  overflow: hidden;
-}
-
-.config-form {
-  width: 100%;
+  padding-right: var(--oui-space-5);
 }
 
 .server-ip-input {
   width: 100%;
-  max-width: 220px;
+  max-width: 280px;
+}
+
+:deep(.server-port-input) {
+  width: 160px;
+}
+
+:deep(.server-port-input .el-input__inner) {
+  text-align: left;
+}
+
+.config-form,
+.aggregate-status {
+  min-width: 0;
+}
+
+.aggregate-status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oui-space-3);
+  padding-left: var(--oui-space-5);
+  border-left: 1px solid var(--el-border-color-lighter);
+}
+
+.aggregate-status-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.aggregate-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oui-space-3);
+  padding: var(--oui-space-2) 0;
+  border-bottom: 1px solid var(--el-border-color-extra-light);
+}
+
+.aggregate-status-row:last-child {
+  border-bottom: 0;
+}
+
+.aggregate-status-label {
+  flex: none;
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+}
+
+.aggregate-status-value {
+  min-width: 0;
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-caption);
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .transport-group {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px 24px;
+  gap: var(--oui-space-4);
 }
 
 :deep(.transport-group .el-radio) {
@@ -481,158 +469,40 @@ export default {
 
 :deep(.transport-group .el-radio__label) {
   padding-left: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--el-text-color-regular);
-}
-
-:deep(.transport-group .el-radio.is-checked .el-radio__inner) {
-  border-color: #8b5cf6;
-  background: #8b5cf6;
-}
-
-:deep(.transport-group .el-radio.is-checked .el-radio__label) {
-  color: #7c3aed;
-  font-weight: 700;
-}
-
-:deep(.transport-group .el-radio__inner:hover) {
-  border-color: #8b5cf6;
-}
-
-.status-info {
-  width: 100%;
-}
-
-:deep(.mode-panel .el-card__header) {
-  padding: 18px 18px 0;
-  border-bottom: 0;
-}
-
-:deep(.mode-panel .el-card__body) {
-  padding: 12px 18px 18px;
-}
-
-:deep(.config-form .el-form-item) {
-  margin-bottom: 16px;
+  font-size: var(--oui-font-body);
 }
 
 :deep(.config-form .el-form-item__label) {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--el-text-color-secondary);
+  color: var(--oui-text-2);
+  font-size: var(--oui-font-body);
 }
 
-:deep(.config-form .el-input__wrapper),
-:deep(.config-form .el-input-number) {
-  border-radius: 12px;
+:deep(.config-form .el-form-item) {
+  margin-bottom: var(--oui-space-4);
 }
 
-:deep(.config-form .el-form-item:last-child) {
-  margin-bottom: 0;
-}
-
-:deep(.config-form .el-form-item:last-child .el-form-item__content) {
-  justify-content: flex-start;
-}
-
-:deep(.config-form .el-button--primary) {
-  border-radius: 12px;
-  padding: 10px 18px;
-  font-weight: 700;
-  border: 1px solid rgba(124, 58, 237, 0.55);
-  background: linear-gradient(180deg, #8b5cf6 0%, #7c3aed 100%);
-  box-shadow: 0 12px 24px rgba(139, 92, 246, 0.18);
-  transition: box-shadow 0.2s ease;
-}
-
-:deep(.config-form .el-button--primary:hover) {
-  box-shadow: 0 16px 28px rgba(139, 92, 246, 0.22);
-}
-
-/* 不显示保存过程中的圆环图标 */
-:deep(.config-form .el-button--primary.is-loading .el-icon) {
+:deep(.config-form .el-button.is-loading .el-icon) {
   display: none;
 }
 
-/* 图标隐藏后 Element Plus 给"图标 + 文字"预留的 6px 间距仍会命中, 去掉以免文字被推偏 */
-:deep(.config-form .el-button--primary.is-loading .el-icon + span) {
+:deep(.config-form .el-button.is-loading .el-icon + span) {
   margin-left: 0;
 }
 
-/* 按下反馈: 背景加深 + 内阴影, 不做位移, 避免文字跟着上下抖动 */
-:deep(.config-form .el-button--primary:active) {
-  background: linear-gradient(180deg, #7c3aed 0%, #6d28d9 100%);
-  box-shadow: inset 0 2px 6px rgba(76, 29, 149, 0.35);
-}
-
-/* Element Plus 在 loading 时会给按钮盖一层 30% 白色遮罩(.is-loading::before),
-   松手瞬间出现、保存结束瞬间消失, 视觉上就是"闪一下", 且会让底色与文字发白, 这里直接去掉 */
-:deep(.config-form .el-button--primary.is-loading::before) {
-  display: none;
-}
-
-/* 保存中: 按钮外观保持不变, 只把光标切为不可点击 */
-:deep(.config-form .el-button--primary.is-loading),
-:deep(.config-form .el-button--primary.is-disabled) {
-  cursor: not-allowed;
-}
-
-:deep(.status-info .el-descriptions) {
-  width: 100%;
-}
-
-:deep(.status-info .el-descriptions__label) {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--el-text-color-secondary);
-}
-
-:deep(.status-info .el-descriptions__content) {
-  font-size: 13px;
-  color: var(--el-text-color-primary);
-}
-
-:deep(.status-info .el-tag) {
-  border-radius: 999px;
-  font-weight: 700;
-}
-
-:deep(.blink-bg) {
-  animation: blinkPulse 2.2s ease-in-out infinite;
-}
-
-@keyframes blinkPulse {
-  0% {
-    transform: translateZ(0);
-    box-shadow: 0 0 0 rgba(139, 92, 246, 0);
-  }
-  50% {
-    box-shadow: 0 0 0 6px rgba(139, 92, 246, 0.12);
-  }
-  100% {
-    box-shadow: 0 0 0 rgba(139, 92, 246, 0);
-  }
-}
-
-@media (max-width: 960px) {
-  .aggregate-split {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
+@media (max-width: 768px) {
+  .aggregate-grid {
+    grid-template-columns: 1fr;
   }
 
-  .aggregate-v-divider {
-    display: none;
-  }
-}
-
-@media (max-width: 720px) {
-  :deep(.mode-panel .el-card__header) {
-    padding: 16px 16px 0;
+  .aggregate-grid > .config-form {
+    padding-right: 0;
   }
 
-  :deep(.mode-panel .el-card__body) {
-    padding: 12px 16px 16px;
+  .aggregate-status {
+    padding-top: var(--oui-space-4);
+    padding-left: 0;
+    border-top: 1px solid var(--el-border-color-lighter);
+    border-left: 0;
   }
 }
 </style>

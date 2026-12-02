@@ -1,153 +1,164 @@
 <template>
-  <div class="home-page">
-    <el-card class="mode-card mode-panel">
+  <div class="oui-page home-page">
+    <div class="oui-page-header">
+      <div class="oui-page-heading">
+        <h1 class="oui-page-title">系统概览</h1>
+        <div class="oui-page-desc">{{ resourceInfoItems[0].value }} · {{ $oui.state.hostname }}</div>
+      </div>
+    </div>
 
-      <div class="mode-panel-body">
-        <div class="home-dashboard-grid">
-          <div
-            class="home-metric-card home-metric-card-primary home-workmode-card"
-            :class="`is-mode-${workMode || 'unknown'}`"
-          >
-            <div class="home-metric-title">{{ featuredWorkModeCard.title }}</div>
-            <div class="home-metric-value">{{ featuredWorkModeCard.value }}</div>
-            <div class="home-metric-subtitle">{{ featuredWorkModeCard.subtitle }}</div>
-            <div class="home-workmode-foot">
-              <span class="home-workmode-foot-value">{{ featuredWorkModeCard.detail }}</span>
-            </div>
+    <div class="home-top-grid">
+      <section class="oui-section home-workmode">
+        <div class="oui-section-header">
+          <span class="oui-section-title">工作模式</span>
+        </div>
+        <div class="oui-section-body home-workmode-body">
+          <div class="oui-metric">
+            <div class="oui-metric-label">当前模式</div>
+            <div class="home-workmode-value">{{ featuredWorkModeCard.value }}</div>
+            <div class="oui-metric-meta">{{ featuredWorkModeCard.subtitle }}</div>
           </div>
-
-          <div class="home-metric-card home-metric-card-primary home-resource-card">
-            <div class="home-metric-title">系统资源</div>
-
-            <div class="home-resource-usage-list">
-              <div v-for="item in resourceUsageItems" :key="item.title" class="home-resource-usage-item">
-                <div class="home-resource-usage-label">{{ item.title }}</div>
-                <div class="home-resource-usage-sparkline">
-                  <svg viewBox="0 0 96 30" preserveAspectRatio="none" aria-hidden="true">
-                    <rect x="0" y="0" width="96" height="30" rx="4" class="home-resource-sparkline-bg"/>
-                    <line x1="0" y1="26" x2="96" y2="26" class="home-resource-axis-line"/>
-                    <polyline
-                      :points="getUsageSparklinePoints(item.title)"
-                      fill="none"
-                      class="home-resource-curve-line"
-                      vector-effect="non-scaling-stroke"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                  </svg>
-                </div>
-                <div class="home-resource-usage-value">{{ item.value }}</div>
-              </div>
-            </div>
-
-            <div class="home-resource-info-list">
-              <div v-for="item in resourceInfoItems" :key="item.title" class="home-resource-info-item">
-                <span class="home-resource-info-title">{{ item.title }}</span>
-                <span class="home-resource-info-value">{{ item.value }}</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="home-status-grid">
-            <div
-              v-for="card in primaryStatusCards"
-              :key="card.key"
-              class="home-metric-card home-metric-card-primary"
-            >
-              <div class="home-metric-title">{{ card.title }}</div>
-              <div class="home-metric-value">{{ card.value }}</div>
-              <div class="home-metric-subtitle">{{ card.subtitle }}</div>
-              <el-progress
-                v-if="card.percentage !== null"
-                :percentage="card.percentage"
-                :stroke-width="8"
-                :show-text="false"
-              />
-            </div>
-          </div>
-
-          <div class="home-section-card home-interface-panel">
-            <div class="home-section-title">网络接口状态</div>
-
-            <div v-if="interfaceLoading" class="home-interface-loading">
-              <div
-                v-for="n in 3"
-                :key="'skel-' + n"
-                class="home-interface-skeleton"
-              >
-                <div class="home-interface-skeleton-row">
-                  <div class="home-interface-skeleton-summary">
-                    <div class="home-interface-skeleton-name skeleton-bar" />
-                    <div class="home-interface-skeleton-ifname skeleton-bar skeleton-bar-short" />
-                  </div>
-                  <div class="home-interface-skeleton-fields">
-                    <div class="home-interface-skeleton-field skeleton-bar" />
-                    <div class="home-interface-skeleton-field skeleton-bar" />
-                    <div class="home-interface-skeleton-field skeleton-bar skeleton-bar-narrow" />
-                  </div>
-                  <div class="home-interface-skeleton-tag skeleton-bar skeleton-bar-tag" />
-                </div>
-              </div>
-            </div>
-
-            <div v-else-if="interfaceStates.length" class="home-interface-list">
-              <div class="home-interface-head-row">
-                <div class="home-interface-summary home-interface-summary-head">接口</div>
-                <div class="home-interface-inline-fields home-interface-inline-fields-head">
-                  <div
-                    v-for="field in interfaceFieldMeta"
-                    :key="`head-${field.key}`"
-                    class="home-interface-inline-field home-interface-inline-field-head"
-                  >
-                    {{ field.label }}
-                  </div>
-                </div>
-                <div class="home-interface-status-head">状态</div>
-              </div>
-              <div
-                v-for="card in interfaceStates"
-                :key="card.key"
-                class="home-interface-card"
-              >
-                <div class="home-interface-row">
-                  <div class="home-interface-summary">
-                    <div class="home-interface-name">{{ card.name }}</div>
-                    <div class="home-interface-ifname">{{ card.ifname }}</div>
-                  </div>
-                  <div class="home-interface-inline-fields">
-                    <div
-                      v-for="field in interfaceFieldMeta"
-                      :key="`${card.key}-${field.key}`"
-                    class="home-interface-inline-field"
-                    :class="{ 'is-grouped': field.items }"
-                    >
-                      <template v-if="field.items">
-                        <div
-                          v-for="item in field.items"
-                          :key="`${card.key}-${field.key}-${item.key}`"
-                          class="home-interface-value-pair"
-                        >
-                          <span class="home-interface-subvalue-label">{{ item.label }}</span>
-                          <span class="home-interface-value">{{ card[item.key] }}</span>
-                        </div>
-                      </template>
-                      <span v-else class="home-interface-value">{{ card[field.key] }}</span>
-                    </div>
-                  </div>
-                  <el-tag
-                    class="home-interface-status-tag"
-                    :type="card.statusTagType || (card.online ? 'success' : 'danger')"
-                  >
-                    {{ card.statusText || (card.online ? '在线' : '离线') }}
-                  </el-tag>
-                </div>
-              </div>
-            </div>
-            <el-empty v-else description="暂无数据" />
+          <div class="home-workmode-foot">
+            <span class="oui-muted">链路配置</span>
+            <span class="home-workmode-foot-value">{{ featuredWorkModeCard.detail }}</span>
           </div>
         </div>
-      </div>
-    </el-card>
+      </section>
+
+      <section class="oui-section home-services">
+        <div class="oui-section-header">
+          <span class="oui-section-title">服务状态</span>
+        </div>
+        <div class="oui-section-body home-service-list">
+          <div v-for="card in primaryStatusCards" :key="card.key" class="home-service-item">
+            <span class="home-service-name">{{ card.title }}</span>
+            <span class="oui-status" :class="serviceStatusClass(card)">{{ card.value }}</span>
+            <span class="home-service-desc">{{ card.subtitle }}</span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="home-bottom-grid">
+      <section class="oui-section home-resource">
+        <div class="oui-section-header">
+          <span class="oui-section-title">系统资源</span>
+        </div>
+        <div class="oui-section-body">
+          <div class="home-resource-usage-list">
+            <div v-for="item in resourceUsageItems" :key="item.title" class="home-resource-usage-item">
+              <div class="home-resource-usage-label">{{ item.title }}</div>
+              <div class="home-resource-usage-value">{{ item.value }}</div>
+              <div class="home-resource-usage-sparkline">
+                <svg viewBox="0 0 96 30" preserveAspectRatio="none" aria-hidden="true">
+                  <rect x="0" y="0" width="96" height="30" rx="4" class="home-resource-sparkline-bg"/>
+                  <line x1="0" y1="26" x2="96" y2="26" class="home-resource-axis-line"/>
+                  <polyline
+                    :points="getUsageSparklinePoints(item.title)"
+                    fill="none"
+                    class="home-resource-curve-line"
+                    vector-effect="non-scaling-stroke"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <div class="home-resource-info-list">
+            <div v-for="item in resourceInfoItems" :key="item.title" class="home-resource-info-item">
+              <span class="home-resource-info-title">{{ item.title }}</span>
+              <span class="home-resource-info-value">{{ item.value }}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="oui-section home-interface-panel">
+        <div class="oui-section-header">
+          <span class="oui-section-title">网络接口状态</span>
+          <span class="oui-muted">{{ interfaceSummaryText || '0 个接口' }}</span>
+        </div>
+        <div class="oui-section-body">
+          <div v-if="interfaceLoading" class="home-interface-loading">
+            <div
+              v-for="n in 3"
+              :key="'skel-' + n"
+              class="home-interface-skeleton"
+            >
+              <div class="home-interface-skeleton-row">
+                <div class="home-interface-skeleton-summary">
+                  <div class="home-interface-skeleton-name skeleton-bar" />
+                  <div class="home-interface-skeleton-ifname skeleton-bar skeleton-bar-short" />
+                </div>
+                <div class="home-interface-skeleton-fields">
+                  <div class="home-interface-skeleton-field skeleton-bar" />
+                  <div class="home-interface-skeleton-field skeleton-bar" />
+                  <div class="home-interface-skeleton-field skeleton-bar skeleton-bar-narrow" />
+                </div>
+                <div class="home-interface-skeleton-tag skeleton-bar skeleton-bar-tag" />
+              </div>
+            </div>
+          </div>
+
+          <div v-else-if="interfaceStates.length" class="home-interface-list">
+            <div class="home-interface-head-row">
+              <div class="home-interface-summary home-interface-summary-head">接口</div>
+              <div class="home-interface-inline-fields home-interface-inline-fields-head">
+                <div
+                  v-for="field in interfaceFieldMeta"
+                  :key="`head-${field.key}`"
+                  class="home-interface-inline-field home-interface-inline-field-head"
+                >
+                  {{ field.label }}
+                </div>
+              </div>
+              <div class="home-interface-status-head">状态</div>
+            </div>
+            <div
+              v-for="card in interfaceStates"
+              :key="card.key"
+              class="home-interface-card"
+            >
+              <div class="home-interface-row">
+                <div class="home-interface-summary">
+                  <div class="home-interface-name">{{ card.name }}</div>
+                  <div class="home-interface-ifname">{{ card.ifname }}</div>
+                </div>
+                <div class="home-interface-inline-fields">
+                  <div
+                    v-for="field in interfaceFieldMeta"
+                    :key="`${card.key}-${field.key}`"
+                    class="home-interface-inline-field"
+                    :class="{ 'is-grouped': field.items }"
+                  >
+                    <template v-if="field.items">
+                      <div
+                        v-for="item in field.items"
+                        :key="`${card.key}-${field.key}-${item.key}`"
+                        class="home-interface-value-pair"
+                      >
+                        <span class="home-interface-subvalue-label">{{ item.label }}</span>
+                        <span class="home-interface-value">{{ card[item.key] }}</span>
+                      </div>
+                    </template>
+                    <span v-else class="home-interface-value">{{ card[field.key] }}</span>
+                  </div>
+                </div>
+                <el-tag
+                  class="home-interface-status-tag"
+                  :type="card.statusTagType || (card.online ? 'success' : 'danger')"
+                >
+                  {{ card.statusText || (card.online ? '在线' : '离线') }}
+                </el-tag>
+              </div>
+            </div>
+          </div>
+          <el-empty v-else description="暂无数据" />
+        </div>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -382,6 +393,18 @@ export default {
     interfaceFieldMeta() {
       return INTERFACE_FIELD_META
     },
+    interfaceSummaryText() {
+      const simCount = this.interfaceStates.filter(card => card.kind === 'sim').length
+      const wanCount = this.interfaceStates.filter(card => card.kind === 'wan').length
+      const parts = []
+
+      if (simCount)
+        parts.push(`${simCount}xSIM`)
+      if (wanCount)
+        parts.push(`${wanCount}xWAN`)
+
+      return parts.join('+')
+    },
     // 工作模式卡片
     featuredWorkModeCard() {
       return {
@@ -493,6 +516,18 @@ export default {
         subtitle: status.subtitle || '',
         percentage: null
       }
+    },
+    serviceStatusClass(card) {
+      const value = String(card.value || '')
+
+      if (/异常|失败|未启动|离线|错误/.test(value))
+        return 'is-danger'
+      if (/检测中|等待/.test(value))
+        return 'is-warning'
+      if (/已连接|正常|运行|在线/.test(value))
+        return 'is-success'
+
+      return ''
     },
     parseRpcResult(result) {
       if (typeof result === 'string') {
@@ -638,7 +673,10 @@ export default {
     buildWanInterfaceCard(link, index) {
       const section = link?.name ? String(link.name) : ''
       const iface = link?.device ? String(link.device) : ''
-      const baseCard = this.buildDefaultInterfaceCard(link, index)
+      const baseCard = {
+        ...this.buildDefaultInterfaceCard(link, index),
+        kind: 'wan'
+      }
       const status = link.status || {}
       if (!section || !iface || status.code !== 0)
         return baseCard
@@ -646,6 +684,7 @@ export default {
       const ip = status.ip && status.ip !== '-' ? status.ip : ''
       return {
         key: section,
+        kind: 'wan',
         name: section,
         ifname: iface || '-',
         ipv4: this.formatAddressWithMask(status.ip, status.mask),
@@ -714,6 +753,7 @@ export default {
       const key = link?.name || iface || `sim${index}`
       return {
         key,
+        kind: 'sim',
         name: settings.alias || link?.name || iface || `sim${index}`,
         ifname,
         ipv4: this.formatAddressWithMask(ip, status.mask),
@@ -1022,192 +1062,101 @@ export default {
 </script>
 
 <style scoped>
-.home-page {
-  width: 100%;
-
-  /* 本地设计 token: 圆角/间距/字号/边框统一取值, 避免逐处硬编码 */
-  --home-radius: 10px;
-  --home-radius-sm: 8px;
-  --home-gap: 20px;
-  --home-font-title: 14px;
-  --home-font-label: 13px;
-  --home-font-minor: 12px;
-  --home-font-metric: 32px;
-  --home-font-metric-sm: 24px;
-  --home-border: 1px solid var(--el-border-color-lighter);
-  /* 卡片外框: 比内部分隔线深一档, 让每张卡片的外框清晰可辨 */
-  --home-border-card: 1px solid var(--el-border-color);
-}
-
-.mode-card {
-  width: 100%;
-}
-
-/* 页面容器: 浅灰画布衬托白卡, 不设圆角/边框/阴影 */
-.mode-panel {
-  --el-card-bg-color: var(--el-fill-color-light);
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.mode-panel-body {
-  padding: 6px 4px;
-}
-
-.home-dashboard-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-template-areas:
-    'workmode workmode interface interface'
-    'status status interface interface'
-    'resource resource interface interface';
-  gap: var(--home-gap);
-  align-items: stretch;
-}
-
-.home-workmode-card {
-  grid-area: workmode;
-}
-
-.home-resource-card {
-  grid-area: resource;
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-}
-
-.home-status-grid {
+.home-top-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--home-gap);
-  /* 卡片按自身内容定高, 不被外层网格拉伸 */
-  align-content: start;
-  grid-area: status;
+  gap: var(--oui-space-4);
 }
 
-.home-interface-panel {
-  grid-area: interface;
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  /* 高度随接口行数自适应, 不跟随左侧列拉伸占满整列 */
-  align-self: start;
+.home-bottom-grid {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.9fr) minmax(0, 1.6fr);
+  gap: var(--oui-space-4);
+  align-items: start;
 }
 
-/* 指标卡: 白底 + 清晰外框, 不使用渐变/投影/彩色装饰条 */
-.home-metric-card,
-.home-section-card {
+.home-workmode-body {
   display: flex;
   flex-direction: column;
-  position: relative;
-  /* 内部框线相对卡片的内缩量(与下面标题的定位配套) */
-  --home-inset-y: 14px;
-  --home-inset-x: 10px;
-  /* 正文避让内部框线, 顶部留出标题所在的位置 */
-  padding: 28px 26px 20px;
-  border: var(--home-border-card);
-  border-radius: var(--home-radius);
-  background: var(--el-bg-color);
+  gap: var(--oui-space-4);
 }
 
-/* 卡片内部再画一圈框线(外面那圈仍是卡片自身的边框) */
-.home-metric-card::before,
-.home-section-card::before {
-  content: '';
-  position: absolute;
-  top: var(--home-inset-y);
-  left: var(--home-inset-x);
-  right: var(--home-inset-x);
-  bottom: var(--home-inset-x);
-  border: 1px solid var(--el-border-color);
-  border-radius: var(--home-radius-sm);
-  pointer-events: none;
-}
-
-/* 标题: 嵌在内部框线的上边框上, 靠左; 底色继承卡片自身, 用于切断框线(工作模式卡的着色底也能适配) */
-.home-metric-card > .home-metric-title,
-.home-section-card > .home-section-title {
-  position: absolute;
-  top: var(--home-inset-y);
-  left: calc(var(--home-inset-x) + 16px);
-  transform: translateY(-50%);
-  margin: 0;
-  padding: 0 8px;
-  background: inherit;
-  z-index: 1;
-}
-
-.home-metric-card-primary {
-  min-height: 168px;
-}
-
-/* 服务卡: 高度由内容决定(不受主卡 168px 约束), 数值用紧凑档 */
-.home-status-grid .home-metric-card-primary {
-  min-height: auto;
-}
-
-.home-status-grid .home-metric-value {
-  font-size: var(--home-font-metric-sm);
-}
-
-/* 全页唯一的彩色块: 工作模式卡底色跟随当前模式 */
-.home-workmode-card.is-mode-single {
-  background: var(--el-color-primary-light-9);
-}
-
-.home-workmode-card.is-mode-aggregate {
-  background: var(--el-color-success-light-9);
-}
-
-.home-workmode-card.is-mode-balance {
-  background: var(--el-color-warning-light-9);
-}
-
-.home-workmode-card.is-mode-unknown {
-  background: var(--el-color-info-light-9);
+.home-workmode-value {
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-metric);
+  font-weight: 600;
+  line-height: 1.2;
 }
 
 .home-workmode-foot {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 12px;
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: var(--home-border);
+  gap: var(--oui-space-3);
+  padding-top: var(--oui-space-3);
+  border-top: var(--oui-border);
+  font-size: var(--oui-font-caption);
 }
 
 .home-workmode-foot-value {
-  flex: 1 1 auto;
-  text-align: left;
-  font-size: var(--home-font-label);
-  font-weight: 600;
-  color: var(--el-text-color-primary);
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-caption);
+  font-weight: 500;
+}
+
+.home-service-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--oui-space-4) var(--oui-space-5);
+}
+
+.home-service-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--oui-space-2);
+  min-width: 0;
+}
+
+.home-service-name {
+  color: var(--oui-text-2);
+  font-size: var(--oui-font-caption);
+}
+
+.home-service-desc {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .home-resource-usage-list {
-  display: grid;
-  gap: 12px;
-  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--oui-space-4);
 }
 
 .home-resource-usage-item {
   display: grid;
-  grid-template-columns: 84px minmax(0, 1fr) 72px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px var(--oui-space-3);
   align-items: center;
-  gap: 14px;
 }
 
 .home-resource-usage-label {
-  font-size: var(--home-font-label);
+  color: var(--oui-text-2);
+  font-size: var(--oui-font-body);
+}
+
+.home-resource-usage-value {
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-body);
   font-weight: 600;
-  color: var(--el-text-color-primary);
+  font-variant-numeric: tabular-nums;
 }
 
 .home-resource-usage-sparkline {
-  min-width: 0;
-  padding: 1px 0;
+  grid-column: 1 / -1;
 }
 
 .home-resource-usage-sparkline svg {
@@ -1222,248 +1171,148 @@ export default {
 
 .home-resource-axis-line {
   stroke: var(--el-border-color);
-  stroke-width: 0.8;
-}
-
-.home-resource-grid-line {
-  stroke: var(--el-border-color-lighter);
-  stroke-width: 0.65;
+  stroke-width: 1;
 }
 
 .home-resource-curve-line {
   stroke: var(--el-color-primary);
-  stroke-width: 1.35;
-}
-
-.home-resource-usage-value {
-  text-align: right;
-  font-size: var(--home-font-label);
-  font-weight: 700;
-  color: var(--el-text-color-primary);
-  font-variant-numeric: tabular-nums;
+  stroke-width: 1.5;
 }
 
 .home-resource-info-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 20px;
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: var(--home-border);
+  gap: var(--oui-space-3) var(--oui-space-5);
+  margin-top: var(--oui-space-4);
+  padding-top: var(--oui-space-4);
+  border-top: var(--oui-border);
 }
 
 .home-resource-info-item {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--oui-space-3);
+  min-width: 0;
 }
 
 .home-resource-info-title {
-  font-size: var(--home-font-label);
-  color: var(--el-text-color-secondary);
+  flex: none;
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+  white-space: nowrap;
 }
 
 .home-resource-info-value {
-  text-align: right;
-  font-size: var(--home-font-label);
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-  word-break: break-word;
-}
-
-/* 卡片标题: 小字标签, 让数值成为视觉主体 */
-.home-metric-title {
-  font-size: var(--home-font-minor);
+  min-width: 0;
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-caption);
   font-weight: 500;
-  letter-spacing: 0.02em;
-  line-height: 1.3;
-  color: var(--el-text-color-regular);
+  line-height: 1.5;
+  text-align: right;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
-/* 面板标题与网口名保持主字号 */
-.home-section-title,
+.home-interface-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.home-interface-head-row,
+.home-interface-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.1fr) minmax(0, 2.4fr) 84px;
+  gap: var(--oui-space-3);
+  align-items: center;
+}
+
+.home-interface-head-row {
+  padding: 0 0 var(--oui-space-2);
+  border-bottom: var(--oui-border);
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+  font-weight: 500;
+}
+
+.home-interface-summary {
+  min-width: 0;
+}
+
 .home-interface-name {
-  font-size: var(--home-font-title);
+  overflow: hidden;
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-body);
   font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-/* 网口名在表格列内居中 */
-.home-interface-name {
-  text-align: center;
-}
-
-.home-metric-subtitle {
-  margin-top: 4px;
-  font-size: var(--home-font-label);
-  color: var(--el-text-color-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .home-interface-ifname {
   margin-top: 2px;
-  font-size: var(--home-font-minor);
-  color: var(--el-text-color-secondary);
-  text-align: center;
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
 }
 
-.home-metric-value {
-  margin: 12px 0 4px;
-  font-size: var(--home-font-metric);
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-  line-height: 1.15;
-  word-break: break-word;
-  /* 数值刷新时宽度不跳动 */
-  font-variant-numeric: tabular-nums;
-}
-
-.home-interface-list {
-  display: grid;
-  gap: 0;
-  margin-top: 12px;
-  /* 接口列表外框: 把表头与各接口行包在同一个边框内 */
-  padding: 8px 12px;
-  border: var(--home-border);
-  border-radius: var(--home-radius-sm);
-}
-
-.home-interface-head-row {
-  display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) 88px;
-  align-items: center;
-  column-gap: 8px;
-  padding: 0 0 6px;
-}
-
-.home-interface-summary-head {
-  flex: 0 0 72px;
-  font-size: var(--home-font-minor);
-  font-weight: 600;
-  color: var(--el-text-color-secondary);
-  white-space: nowrap;
-  text-align: center;
-}
-
-.home-interface-inline-fields-head {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  flex: 1 1 auto;
-}
-
-.home-interface-inline-field-head,
-.home-interface-status-head {
-  font-size: var(--home-font-minor);
-  font-weight: 600;
-  color: var(--el-text-color-secondary);
-  white-space: nowrap;
-  text-align: center;
-}
-
-.home-interface-status-head {
-  width: 100%;
-}
-
-/* 网口行: 中性分隔线, 颜色只留给状态标签 */
 .home-interface-card {
-  padding: 14px 0;
-  border-top: var(--home-border);
+  padding: var(--oui-space-3) 0;
+  border-bottom: 1px solid var(--el-border-color-extra-light);
 }
 
-.home-interface-card:first-child {
-  border-top: 0;
-}
-
-.home-interface-row {
-  display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) 88px;
-  align-items: center;
-  column-gap: 8px;
-}
-
-.home-interface-summary {
-  flex: 0 0 72px;
-  min-width: 0;
-  text-align: center;
+.home-interface-card:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .home-interface-inline-fields {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  flex: 1 1 auto;
+  gap: var(--oui-space-2);
   min-width: 0;
 }
 
 .home-interface-inline-field {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
   min-width: 0;
-  white-space: nowrap;
-}
-
-.home-interface-inline-field > .home-interface-value {
-  width: 100%;
-  text-align: center;
 }
 
 .home-interface-inline-field.is-grouped {
-  display: grid;
-  grid-template-columns: 14px auto;
-  justify-content: center;
-  justify-items: start;
-  align-content: center;
-  row-gap: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .home-interface-value-pair {
-  display: contents;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
 }
 
 .home-interface-subvalue-label {
-  width: 14px;
-  margin-right: 4px;
-  font-size: var(--home-font-minor);
-  color: var(--el-text-color-secondary);
-  flex: 0 0 auto;
-  text-align: center;
-}
-
-.home-interface-value-pair .home-interface-value {
-  min-width: 0;
-  white-space: nowrap;
-  word-break: normal;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: left;
+  flex: none;
+  width: 12px;
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
 }
 
 .home-interface-value {
   display: block;
-  font-size: var(--home-font-label);
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-  line-height: 1.25;
-  text-align: center;
-  white-space: nowrap;
-  word-break: normal;
   overflow: hidden;
+  color: var(--oui-text-2);
+  font-size: var(--oui-font-caption);
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .home-interface-status-tag {
-  justify-self: center;
+  justify-self: end;
 }
 
-/* Skeleton loading: 保留流光动画(功能性加载反馈), 配色取自 el 填充色 */
 .skeleton-bar {
   background: linear-gradient(90deg, var(--el-fill-color) 25%, var(--el-fill-color-light) 50%, var(--el-fill-color) 75%);
   background-size: 200% 100%;
+  border-radius: var(--oui-radius-sm);
   animation: shimmer 1.4s ease-in-out infinite;
-  border-radius: var(--home-radius-sm);
 }
 
 @keyframes shimmer {
@@ -1474,32 +1323,31 @@ export default {
 .home-interface-loading {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--oui-space-3);
 }
 
 .home-interface-skeleton {
-  padding: 10px 14px;
-  border: var(--home-border);
-  border-radius: var(--home-radius);
-  background: var(--el-fill-color-lighter);
+  padding: var(--oui-space-3);
+  border: var(--oui-border);
+  border-radius: var(--oui-radius);
 }
 
 .home-interface-skeleton-row {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--oui-space-4);
 }
 
 .home-interface-skeleton-summary {
-  flex: 0 0 120px;
   display: flex;
+  flex: 0 0 120px;
   flex-direction: column;
   gap: 6px;
 }
 
 .home-interface-skeleton-name {
-  height: 16px;
   width: 80px;
+  height: 16px;
 }
 
 .skeleton-bar-short {
@@ -1508,14 +1356,14 @@ export default {
 }
 
 .home-interface-skeleton-fields {
-  flex: 1;
   display: flex;
-  gap: 20px;
+  flex: 1;
+  gap: var(--oui-space-5);
 }
 
 .home-interface-skeleton-field {
-  height: 16px;
   width: 64px;
+  height: 16px;
 }
 
 .skeleton-bar-narrow {
@@ -1525,7 +1373,7 @@ export default {
 .skeleton-bar-tag {
   width: 52px;
   height: 24px;
-  border-radius: 999px;
+  border-radius: var(--oui-radius-sm);
 }
 
 .home-interface-skeleton-tag {
@@ -1533,60 +1381,45 @@ export default {
 }
 
 @media (max-width: 1024px) {
-  .home-dashboard-grid,
-  .home-status-grid {
+  .home-top-grid,
+  .home-bottom-grid {
     grid-template-columns: 1fr;
-  }
-
-  .home-dashboard-grid {
-    grid-template-areas:
-      'workmode'
-      'status'
-      'resource'
-      'interface';
   }
 }
 
 @media (max-width: 768px) {
-  .home-interface-row {
-    flex-direction: column;
-    align-items: flex-start;
+  .home-service-list {
     grid-template-columns: 1fr;
-    row-gap: 8px;
-  }
-
-  .home-interface-summary {
-    flex-basis: auto;
-  }
-
-  .home-interface-inline-fields {
-    grid-template-columns: 1fr;
-    width: 100%;
-  }
-
-  .home-resource-usage-item,
-  .home-resource-info-item {
-    grid-template-columns: 1fr;
-    gap: 6px;
-  }
-
-  .home-workmode-foot {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .home-resource-usage-value,
-  .home-resource-info-value,
-  .home-workmode-foot-value {
-    text-align: left;
   }
 
   .home-resource-info-list {
     grid-template-columns: 1fr;
   }
 
-  .home-metric-card-primary {
-    min-height: auto;
+  .home-interface-head-row {
+    display: none;
+  }
+
+  .home-interface-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--oui-space-2);
+  }
+
+  .home-interface-summary {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .home-interface-status-tag {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .home-interface-inline-fields {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 </style>

@@ -1,8 +1,8 @@
 {
     "en": {
-        "Lan Addr" : "Lan Addr",
+        "Lan Addr": "Lan Addr",
         "Server IP": "Server IP",
-        "Version" : "Version",
+        "Version": "Version",
         "Serial Number": "Serial Number",
         "CPU Usage": "CPU Usage",
         "Memory Usage": "Memory Usage",
@@ -30,9 +30,9 @@
         "Connected": "Connected"
     },
     "zh-CN": {
-        "Lan Addr" : "子网信息",
+        "Lan Addr": "子网信息",
         "Server IP": "服务器",
-        "Version" : "版本号",
+        "Version": "版本号",
         "Serial Number": "序列号",
         "CPU Usage": "CPU使用率",
         "Memory Usage": "内存使用率",
@@ -58,35 +58,5 @@
         "Gateway": "网关",
         "DNS": "DNS",
         "Connected": "已连接"
-    },
-    "zh-TW": {
-        "Lan Addr" : "子网信息",
-        "Server IP": "服务器",
-        "Version" : "版本号",
-        "Serial Number": "序列号",
-        "CPU Usage": "CPU使用率",
-        "Memory Usage": "内存使用率",
-        "Storage Usage": "存儲使用率",
-        "Available": "可使用",
-        "Used": "已使用",
-        "Buffered": "已緩沖",
-        "Cached": "已緩存",
-        "Total": "總計",
-        "System": "系統",
-        "Hostname": "主機名",
-        "Model": "型號",
-        "Architecture": "架構",
-        "Target Platform": "目標平臺",
-        "Firmware Version": "固件版本",
-        "Kernel Version": "內核版本",
-        "Uptime": "運行時間",
-        "Load Average": "平均負載",
-        "Upstream": "上游",
-        "Protocol": "協議",
-        "Prefix Delegated": "前綴委派",
-        "Address": "地址",
-        "Gateway": "網關",
-        "DNS": "DNS",
-        "Connected": "已連接"
     }
 }

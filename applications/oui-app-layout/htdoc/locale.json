@@ -7,7 +7,15 @@
         "Reboot": "Reboot",
         "RebootConfirm": "Are you sure you want to restart the device?",
         "OK": "OK",
-        "Rebooting": "Rebooting"
+        "Rebooting": "Rebooting",
+        "Home": "Home",
+        "Search menu": "Search menu",
+        "No menu found": "No matching menu",
+        "Refresh": "Refresh",
+        "Theme": "Theme",
+        "Language": "Language",
+        "User": "User",
+        "Toggle sidebar": "Toggle sidebar"
     },
     "zh-CN": {
         "Auto": "自动",
@@ -17,26 +25,14 @@
         "Reboot": "重启",
         "RebootConfirm": "你确定要重启设备吗？",
         "OK": "确定",
-        "Rebooting": "正在重启"
-    },
-    "zh-TW": {
-        "Auto": "自動",
-        "Light theme": "淺色主題",
-        "Dark theme": "深色主題",
-        "Logout": "退出",
-        "Reboot": "重啟",
-        "RebootConfirm": "你確定要重啓設備嗎？",
-        "OK": "確定",
-        "Rebooting": "正在重啓"
-    },
-    "ja-JP": {
-        "Auto": "自動",
-        "Light theme": "明るい色のテーマ",
-        "Dark theme": "暗いテーマ",
-        "Logout": "ログアウト",
-        "Reboot": "リブート",
-        "RebootConfirm": "あなたは、デバイスを再起動したいですか？",
-        "OK": "を選択して、",
-        "Rebooting": "再起動中"
+        "Rebooting": "正在重启",
+        "Home": "首页",
+        "Search menu": "搜索菜单",
+        "No menu found": "暂无匹配菜单",
+        "Refresh": "刷新",
+        "Theme": "主题",
+        "Language": "语言",
+        "User": "用户",
+        "Toggle sidebar": "展开/收起侧栏"
     }
 }

@@ -1,35 +1,26 @@
 <template>
-  <div class="server-section">
-    <el-card class="mode-card mode-panel mode-panel-single">
-      <template #header>
-        <div class="card-header">
-          <div>
-            <div class="mode-panel-title">单卡模式</div>
-            <div class="mode-panel-subtitle">强制选择一条链路作为当前业务出口,即使该链路异常也不会自动切换</div>
-          </div>
-        </div>
-      </template>
-      <div class="mode-panel-body">
-        <div class="mode-inline">
-          <span class="mode-inline-label">链路选择</span>
-          <el-radio-group v-model="singleModeLink" class="mode-group" @change="handleSingleModeLinkChange">
-            <el-radio-button v-for="item in linkOptions" :key="item.value" :value="item.value">
-              <div class="mode-option-text">
-                <div class="mode-option-label">{{ item.label }}</div>
-                <div class="mode-option-iface">{{ item.iface || '--' }}</div>
-              </div>
-            </el-radio-button>
-          </el-radio-group>
-        </div>
-        <div class="mode-inline mode-actions-row">
-          <span class="mode-inline-label"></span>
-          <div class="mode-actions">
-            <el-button type="primary" @click="confirmSaveSingleMode">保存 &amp; 应用</el-button>
-          </div>
-        </div>
+  <section class="oui-section">
+    <div class="oui-section-header">
+      <div class="oui-page-heading">
+        <span class="oui-section-title">单卡模式</span>
+        <span class="oui-page-desc">强制选择一条链路作为当前业务出口，即使该链路异常也不会自动切换。</span>
       </div>
-    </el-card>
-  </div>
+    </div>
+    <div class="oui-section-body">
+      <div class="mode-field">
+        <span class="mode-field-label">链路选择</span>
+        <el-radio-group v-model="singleModeLink" class="mode-link-group" @change="handleSingleModeLinkChange">
+          <el-radio-button v-for="item in linkOptions" :key="item.value" :value="item.value">
+            <span class="mode-option-label">{{ item.label }}</span>
+            <span class="mode-option-iface">{{ item.iface || '--' }}</span>
+          </el-radio-button>
+        </el-radio-group>
+      </div>
+      <div class="oui-actionbar">
+        <el-button type="primary" @click="confirmSaveSingleMode">保存 &amp; 应用</el-button>
+      </div>
+    </div>
+  </section>
 </template>
 
 <script>
@@ -63,6 +54,8 @@ export default {
     return {
       linkOptions: [],
       singleModeLink: '',
+      savedSingleModeLink: '',
+      unsavedReady: false,
       realtimeLinks: [],
       stopped: true,
       pollTimer: null,
@@ -75,6 +68,9 @@ export default {
         this.startAll()
       else
         this.stopAll()
+    },
+    singleModeLink() {
+      this.syncUnsaved()
     }
   },
   mounted() {
@@ -86,11 +82,21 @@ export default {
   },
   methods: {
     runAfterFirstFrame(fn) {
-      if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(() => requestAnimationFrame(() => fn()))
-      } else {
-        setTimeout(() => fn(), 0)
+      let called = false
+      const run = () => {
+        if (called)
+          return
+        called = true
+        fn()
       }
+
+      if (typeof requestAnimationFrame === 'function')
+        requestAnimationFrame(() => requestAnimationFrame(run))
+      else
+        setTimeout(run, 0)
+
+      // 后台标签页/无渲染环境可能暂停 rAF, 超时兜底保证页面能完成初始化
+      setTimeout(run, 100)
     },
     startAll() {
       if (!this.stopped)
@@ -103,6 +109,7 @@ export default {
         if (this.stopped)
           return
         this.ensureSelectedChannel()
+        this.$nextTick(() => this.resetUnsavedBaseline())
         await this.refreshOnce()
         this.startPolling()
       })
@@ -216,14 +223,28 @@ export default {
         return 'sim1'
       return raw
     },
+    resetUnsavedBaseline() {
+      this.savedSingleModeLink = this.singleModeLink
+      this.unsavedReady = true
+      this.$oui.setUnsaved(false)
+    },
+    syncUnsaved() {
+      if (!this.unsavedReady)
+        return
+      this.$oui.setUnsaved(this.singleModeLink !== this.savedSingleModeLink)
+    },
     // 保存到uci配置文件
     saveSingleMode() {
-      this.$oui.call('mode', 'setMode', { mode: 'single' })
-      this.$oui.call('mode', 'setSingleChannel', { channel: this.normalizeSingleChannel(this.singleModeLink) })
-      console.log('工作模式: 单卡模式 单卡链路:', this.singleModeLink)
-      this.$message({
-        message: this.$t('保存成功'),
-        type: 'success'
+      const channel = this.normalizeSingleChannel(this.singleModeLink)
+      Promise.allSettled([
+        this.$oui.call('mode', 'setMode', { mode: 'single' }),
+        this.$oui.call('mode', 'setSingleChannel', { channel })
+      ]).then(() => {
+        this.resetUnsavedBaseline()
+        this.$message({
+          message: this.$t('保存成功'),
+          type: 'success'
+        })
       })
     },
     // 单卡模式二次确认
@@ -368,198 +389,48 @@ export default {
 </script>
 
 <style scoped>
-.server-section {
-  width: 100%;
-}
-
-.mode-card {
-  width: 100%;
-}
-
-.mode-panel {
-  position: relative;
-  border-radius: 16px;
-  border: 1px solid var(--el-border-color);
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
-  overflow: hidden;
-}
-
-.mode-panel::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4px;
-  border-radius: 16px 0 0 16px;
-  background: #cbd5e1;
-}
-
-.mode-panel-single::before {
-  background: #3b82f6;
-}
-
-.card-header {
+.mode-field {
   display: flex;
-  justify-content: space-between;
   align-items: flex-start;
-  gap: 16px;
+  gap: var(--oui-space-3);
+  flex-wrap: wrap;
 }
 
-.mode-panel-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--el-text-color-primary);
-  line-height: 1.2;
-}
-
-.mode-panel-subtitle {
-  margin-top: 6px;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
+.mode-field-label {
+  flex: 0 0 auto;
+  padding-top: 7px;
+  color: var(--oui-text-2);
+  font-size: var(--oui-font-body);
   line-height: 1.4;
 }
 
-.mode-panel-body {
-  padding: 2px 0 0;
-}
-
-.mode-inline {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 2px;
-}
-
-.mode-inline + .mode-inline {
-  border-top: 1px dashed rgba(148, 163, 184, 0.35);
-}
-
-.mode-inline-label {
-  width: 80px;
-  flex: 0 0 auto;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--el-text-color-secondary);
-}
-
-.mode-group {
-  flex: 1 1 auto;
+.mode-link-group {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  padding: 10px;
-  border-radius: 12px;
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  background: rgba(248, 251, 255, 0.8);
+  min-width: 0;
 }
 
-.mode-actions-row .mode-inline-label {
-  visibility: hidden;
-}
-
-.mode-actions {
-  flex: 1 1 auto;
-  display: flex;
-  justify-content: flex-start;
-}
-
-.mode-option-text {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  text-align: center;
-  line-height: 1.2;
+.mode-link-group :deep(.el-radio-button__inner) {
+  line-height: 1.3;
 }
 
 .mode-option-label {
-  font-size: 13px;
-  font-weight: 700;
+  display: block;
+  font-size: var(--oui-font-body);
+  font-weight: 600;
 }
 
 .mode-option-iface {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--el-text-color-secondary);
+  display: block;
+  margin-top: 2px;
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+  font-weight: 400;
 }
 
-:deep(.mode-panel .el-card__header) {
-  padding: 18px 18px 0;
-  border-bottom: 0;
-}
-
-:deep(.mode-panel .el-card__body) {
-  padding: 12px 18px 18px;
-}
-
-:deep(.mode-group .el-radio-button) {
-  margin: 0;
-}
-
-:deep(.mode-group .el-radio-button__inner) {
-  border-radius: 12px;
-  border: 1px solid rgba(148, 163, 184, 0.45);
-  padding: 8px 14px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--el-text-color-regular);
-  background: #ffffff;
-  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06);
-  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
-}
-
-:deep(.mode-group .el-radio-button__inner:hover) {
-  transform: translateY(-1px);
-  box-shadow: 0 12px 22px rgba(15, 23, 42, 0.09);
-  border-color: rgba(59, 130, 246, 0.45);
-}
-
-:deep(.mode-group .el-radio-button__original-radio:checked + .el-radio-button__inner) {
-  background: rgba(59, 130, 246, 0.12);
-  border-color: rgba(59, 130, 246, 0.55);
-  color: #1d4ed8;
-  box-shadow: 0 14px 26px rgba(59, 130, 246, 0.18);
-}
-
-:deep(.mode-group .el-radio-button__original-radio:focus-visible + .el-radio-button__inner) {
-  outline: 2px solid rgba(59, 130, 246, 0.6);
-  outline-offset: 2px;
-}
-
-:deep(.mode-actions .el-button--primary) {
-  border-radius: 12px;
-  padding: 10px 18px;
-  font-weight: 700;
-  border: 1px solid rgba(37, 99, 235, 0.6);
-  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
-  box-shadow: 0 12px 24px rgba(59, 130, 246, 0.18);
-}
-
-:deep(.mode-actions .el-button--primary:hover) {
-  box-shadow: 0 16px 28px rgba(59, 130, 246, 0.22);
-}
-
-@media (max-width: 720px) {
-  .mode-inline {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
-  }
-
-  .mode-inline-label {
-    width: auto;
-  }
-
-  .mode-actions-row .mode-inline-label {
-    display: none;
-  }
-
-  .mode-actions {
-    justify-content: stretch;
-  }
-
-  :deep(.mode-actions .el-button--primary) {
-    width: 100%;
+@media (max-width: 768px) {
+  .mode-field-label {
+    padding-top: 0;
   }
 }
 </style>

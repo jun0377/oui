@@ -1,120 +1,70 @@
 <template>
-  <div class="server-section">
-    <el-card class="mode-card mode-panel mode-panel-balance">
-      <template #header>
-        <div class="card-header">
-          <div>
-            <div class="mode-panel-title">负载均衡</div>
-            <div class="mode-panel-subtitle">在多条链路之间按权重分摊业务流量,不需要服务器</div>
+  <section class="oui-section">
+    <div class="oui-section-header">
+      <div class="oui-page-heading">
+        <span class="oui-section-title">负载均衡</span>
+        <span class="oui-page-desc">在多条链路之间按权重分摊业务流量，不需要服务器。</span>
+      </div>
+    </div>
+    <div class="oui-section-body">
+      <div class="balance-grid">
+        <div class="balance-config">
+          <div class="oui-page-heading balance-subhead">
+            <span class="oui-section-title">权重分配</span>
+            <span class="oui-page-desc">按权重分配流量</span>
           </div>
-        </div>
-      </template>
-      <div class="mode-panel-body">
-        <div class="server-section aggregate-section balance-split">
-          <div class="server-settings-card">
-            <el-form label-width="120px" label-position="left" class="config-form">
-              <div class="balance-section-title">权重分配</div>
-              <div class="balance-section-subtitle">按权重分配流量</div>
 
-              <div class="balance-links-list">
-                <div v-for="(link, index) in links" :key="link.id" class="balance-link-card">
-                  <div class="balance-link-card-header">
-                    <div class="balance-link-summary">
-                      <div class="balance-link-title">{{ link.name || `WAN${index}` }}</div>
-                      <div class="balance-link-subtitle">{{ $t('接口') }}: {{ link.iface || '-' }}</div>
-                    </div>
-                    <el-form-item :label="$t('权重')" :label-width="36" class="balance-form-item balance-form-item-inline">
-                      <el-input-number v-model="link.weight" :min="0" :max="10" :step="1" controls-position="right" />
-                    </el-form-item>
-                    <div class="balance-link-progress">
-                      <div class="balance-link-progress-meta">
-                        <span>{{ $t('占比') }}: {{ getLinkPreview(link.id).percent }}%</span>
-                      </div>
-                      <el-progress :percentage="getLinkPreview(link.id).percent" :stroke-width="8" />
-                    </div>
-                  </div>
-                </div>
+          <div class="balance-links-list">
+            <div v-for="(link, index) in links" :key="link.id" class="balance-link-row">
+              <div class="balance-link-summary">
+                <div class="balance-link-title">{{ link.name || `WAN${index}` }}</div>
+                <div class="oui-muted balance-link-iface">{{ $t('接口') }}: {{ link.iface || '-' }}</div>
               </div>
-
-              <el-form-item class="balance-actions" label-width="0">
-                <el-button type="primary" :loading="saving" @click="saveConfig">{{ $t('保存 & 应用') }}</el-button>
-                <el-button :loading="saving" @click="resetConfig">{{ $t('恢复默认') }}</el-button>
-              </el-form-item>
-            </el-form>
-          </div>
-
-          <div class="server-status-card">
-            <div class="status-info">
-              <div class="balance-preview">
-                <div class="balance-section-title">分流预览</div>
-                <div class="balance-section-subtitle">当前各接口上的实时连接数</div>
-
-                <div class="balance-pie-stage">
-                  <div class="balance-pie-wrap">
-                    <div class="balance-pie-chart" :style="{ background: pieGradient }">
-                      <div class="balance-pie-inner">
-                        <div class="balance-pie-total">{{ totalConnections }}</div>
-                        <div class="balance-pie-total-label">{{ $t('总连接数') }}</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div
-                    v-for="link in pieLabelLinks"
-                    :key="link.id"
-                    class="balance-pie-label"
-                    :class="[
-                      link.anchorClass,
-                      { 'is-left': link.side === 'left', 'is-right': link.side === 'right' }
-                    ]"
-                    :style="{
-                      left: `${link.labelX}px`,
-                      top: `${link.labelY}px`
-                    }"
-                  >
-                    <span
-                      class="balance-pie-label-line"
-                      :style="{
-                        width: `${link.lineWidth}px`,
-                        backgroundColor: link.color,
-                        transform: `rotate(${link.lineAngle}deg)`,
-                        transformOrigin: link.side === 'left' ? '100% 50%' : '0 50%'
-                      }"
-                    ></span>
-                    <div class="balance-pie-label-text">
-                      <div class="balance-pie-label-name">{{ link.name || '-' }}({{link.iface}})</div>
-                      <div class="balance-pie-label-value">
-                        连接数:{{ link.connections }}/占比:{{ link.sharePercent }}%
-                      </div>
-                    </div>
-                  </div>
+              <div class="balance-link-weight">
+                <span class="balance-link-label">{{ $t('权重') }}</span>
+                <el-input-number v-model="link.weight" :min="0" :max="10" :step="1" controls-position="right" />
+              </div>
+              <div class="balance-link-progress">
+                <div class="balance-link-progress-meta">
+                  <span>{{ $t('占比') }}: {{ getLinkPreview(link.id).percent }}%</span>
                 </div>
-
-                <div class="balance-pie-footer">
-
-                  <div class="balance-pie-footer-legend">
-                    <div v-for="link in pieLegendLinks" :key="link.id" class="balance-pie-footer-legend-item">
-                      <span class="balance-pie-footer-dot" :style="{ backgroundColor: link.color }"></span>
-                      <div class="balance-pie-footer-legend-text">
-                        <div class="balance-pie-footer-legend-top">
-                          <span class="balance-pie-footer-legend-name">{{ link.name || '-' }}({{ link.iface || '-' }})</span>
-                        </div>
-                        <div class="balance-pie-footer-legend-bottom">
-                          <span class="balance-pie-footer-legend-value">{{ link.connections }}</span>
-                          <span class="balance-pie-footer-legend-sep">·</span>
-                          <span class="balance-pie-footer-legend-value">{{ link.sharePercent }}%</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <el-progress :percentage="getLinkPreview(link.id).percent" :stroke-width="6" :show-text="false" />
               </div>
             </div>
           </div>
         </div>
+
+        <div class="balance-preview">
+          <div class="oui-page-heading balance-subhead">
+            <span class="oui-section-title">分流预览</span>
+            <span class="oui-page-desc">当前各接口上的实时连接数</span>
+          </div>
+
+          <div class="balance-pie">
+            <div class="balance-pie-chart" :style="{ background: pieGradient }">
+              <div class="balance-pie-inner">
+                <div class="oui-metric-value">{{ totalConnections }}</div>
+                <div class="oui-metric-label">{{ $t('总连接数') }}</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="balance-legend">
+            <div v-for="link in pieLegendLinks" :key="link.id" class="balance-legend-item">
+              <span class="balance-legend-dot" :style="{ backgroundColor: link.color }"></span>
+              <span class="balance-legend-name">{{ link.name || '-' }}({{ link.iface || '-' }})</span>
+              <span class="oui-muted balance-legend-value">{{ link.connections }} · {{ link.sharePercent }}%</span>
+            </div>
+          </div>
+        </div>
       </div>
-    </el-card>
-  </div>
+
+      <div class="oui-actionbar">
+        <el-button :loading="saving" @click="resetConfig">{{ $t('恢复默认') }}</el-button>
+        <el-button type="primary" :loading="saving" @click="saveConfig">{{ $t('保存 & 应用') }}</el-button>
+      </div>
+    </div>
+  </section>
 </template>
 
 <script>
@@ -164,6 +114,12 @@ export default {
         this.startAll()
       else
         this.stopAll()
+    },
+    links: {
+      deep: true,
+      handler() {
+        this.syncUnsaved()
+      }
     }
   },
   mounted() {
@@ -180,7 +136,14 @@ export default {
   },
   computed: {
     pieColors() {
-      return ['#4f8df7', '#67c23a', '#e6a23c', '#f56c6c', '#909399', '#8b5cf6']
+      return [
+        'var(--el-color-primary)',
+        'var(--el-color-success)',
+        'var(--el-color-warning)',
+        'var(--el-color-danger)',
+        'var(--el-color-info)',
+        'var(--el-color-primary-light-3)'
+      ]
     },
     activeLinksCount() {
       return this.links.filter(link => link.enabled).length
@@ -261,7 +224,7 @@ export default {
     },
     pieGradient() {
       if (!this.totalConnections) {
-        return 'conic-gradient(#e5e7eb 0 100%)'
+        return 'conic-gradient(var(--el-fill-color) 0 100%)'
       }
       let current = 0
       const stops = this.pieLegendLinks
@@ -286,11 +249,21 @@ export default {
       return `${hh}:${mm}:${ss}`
     },
     runAfterFirstFrame(fn) {
-      if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(() => requestAnimationFrame(() => fn()))
-      } else {
-        setTimeout(() => fn(), 0)
+      let called = false
+      const run = () => {
+        if (called)
+          return
+        called = true
+        fn()
       }
+
+      if (typeof requestAnimationFrame === 'function')
+        requestAnimationFrame(() => requestAnimationFrame(run))
+      else
+        setTimeout(run, 0)
+
+      // 后台标签页/无渲染环境可能暂停 rAF, 超时兜底保证页面能完成初始化
+      setTimeout(run, 100)
     },
     startAll() {
       if (!this.stopped)
@@ -403,12 +376,16 @@ export default {
         })
         this.savedLinks = cloneLinks(this.links)
         this.nextId = this.links.length + 1
+        this.syncUnsaved()
 
         console.log('获取链路权重:', this.links.map(l => `${l.name}: ${l.weight}`).join(', '))
 
       } catch (err) {
         console.error('Fetch channels or weights failed:', err)
       }
+    },
+    syncUnsaved() {
+      this.$oui.setUnsaved(JSON.stringify(this.links) !== JSON.stringify(this.savedLinks))
     },
     getLinkPreview(linkId) {
       return this.previewLinks.find(link => link.id === linkId) || { percent: 0 }
@@ -460,6 +437,7 @@ export default {
       this.saving = true
       this.$oui.call('mode', 'setMode', { mode: 'balance' }).then(() => this.$oui.call('mode', 'setBalanceWeight', { weights })).then(() => {
         this.savedLinks = cloneLinks(this.links)
+        this.syncUnsaved()
         this.$message({
           message: this.$t('保存成功'),
           type: 'success'
@@ -478,6 +456,7 @@ export default {
       if (this.saving)
         return
       this.links = cloneLinks(this.savedLinks)
+      this.syncUnsaved()
       this.nextId = this.links.reduce((maxId, link) => Math.max(maxId, link.id), 0) + 1
 
       const weights = {}
@@ -505,303 +484,95 @@ export default {
 </script>
 
 <style scoped>
-.server-section {
-  width: 100%;
-}
-
-.mode-card {
-  width: 100%;
-}
-
-.mode-panel {
-  position: relative;
-  box-sizing: border-box;
-  border-radius: 16px;
-  border: 1px solid var(--el-border-color);
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
-  overflow: hidden;
-}
-
-.mode-panel::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4px;
-  border-radius: 16px 0 0 16px;
-  background: #cbd5e1;
-}
-
-.mode-panel-balance::before {
-  background: #22c55e;
-}
-
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-}
-
-.mode-panel-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--el-text-color-primary);
-  line-height: 1.2;
-}
-
-.mode-panel-subtitle {
-  margin-top: 6px;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
-  line-height: 1.4;
-}
-
-.mode-panel-body {
-  padding: 2px 0 0;
-}
-
-.server-settings-card,
-.server-status-card {
-  position: relative;
-  min-width: 0;
-  padding: 4px 0;
-  overflow: hidden;
-}
-
-.config-form {
-  width: 100%;
-}
-
-:deep(.mode-panel .el-card__header) {
-  padding: 18px 18px 0;
-  border-bottom: 0;
-}
-
-:deep(.mode-panel .el-card__body) {
-  padding: 12px 18px 18px;
-}
-
-:deep(.config-form .el-form-item__label) {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--el-text-color-secondary);
-}
-
-:deep(.config-form .el-input__wrapper),
-:deep(.config-form .el-input-number) {
-  border-radius: 12px;
-}
-
-:deep(.balance-actions .el-form-item__content) {
-  justify-content: center;
-}
-
-:deep(.balance-actions .el-button--primary) {
-  border-radius: 12px;
-  font-weight: 700;
-  border: 1px solid rgba(22, 163, 74, 0.55);
-  background: linear-gradient(180deg, #22c55e 0%, #16a34a 100%);
-  box-shadow: 0 12px 24px rgba(34, 197, 94, 0.18);
-  transition: box-shadow 0.2s ease;
-}
-
-:deep(.balance-actions .el-button--primary:hover) {
-  box-shadow: 0 16px 28px rgba(34, 197, 94, 0.22);
-}
-
-/* 按下反馈: 背景加深 + 内阴影, 不做位移, 避免文字上下抖动 */
-:deep(.balance-actions .el-button--primary:active) {
-  background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
-  box-shadow: inset 0 2px 6px rgba(21, 128, 61, 0.35);
-}
-
-:deep(.balance-actions .el-button) {
-  border-radius: 12px;
-  padding: 10px 18px;
-  min-height: 40px;
-  font-weight: 700;
-}
-
-/* 不显示配置写入过程中的圆环图标 */
-:deep(.balance-actions .el-button.is-loading .el-icon) {
-  display: none;
-}
-
-/* 图标隐藏后 Element Plus 给"图标 + 文字"预留的 6px 间距仍会命中, 去掉以免文字被推偏 */
-:deep(.balance-actions .el-button.is-loading .el-icon + span) {
-  margin-left: 0;
-}
-
-/* Element Plus 在 loading 时会给按钮盖一层 30% 白色遮罩(.is-loading::before),
-   会让底色与文字发白一闪, 这里直接去掉 */
-:deep(.balance-actions .el-button.is-loading::before) {
-  display: none;
-}
-
-/* 写入过程中: 按钮外观保持不变, 只把光标切为不可点击 */
-:deep(.balance-actions .el-button.is-loading),
-:deep(.balance-actions .el-button.is-disabled) {
-  cursor: not-allowed;
-}
-
-.balance-split {
-  position: relative;
+.balance-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 18px;
-  align-items: stretch;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--oui-space-5);
+  align-items: start;
 }
 
-.balance-split::after {
-  display: block;
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 1px;
-  background: linear-gradient(
-    180deg,
-    rgba(148, 163, 184, 0) 0%,
-    rgba(148, 163, 184, 0.45) 20%,
-    rgba(148, 163, 184, 0.45) 80%,
-    rgba(148, 163, 184, 0) 100%
-  );
-  border-radius: 999px;
-  transform: translateX(-50%);
-  pointer-events: none;
+.balance-config,
+.balance-preview {
+  min-width: 0;
 }
 
-.balance-links-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  margin: 8px 0 18px;
-}
-
-.balance-section-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-.balance-section-subtitle {
-  margin-top: 4px;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
+.balance-subhead {
+  margin-bottom: var(--oui-space-2);
 }
 
 .balance-links-list {
-  display: grid;
-  gap: 16px;
-  margin-top: 16px;
-}
-
-.balance-link-card {
-  padding: 18px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 16px;
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
-  width: 92%;
-  margin: 0 auto;
-}
-
-.balance-link-card:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.08);
-}
-
-.balance-link-card-header {
   display: flex;
-  justify-content: flex-start;
+  flex-direction: column;
+}
+
+.balance-link-row {
+  display: flex;
   align-items: center;
-  gap: 80px;
+  flex-wrap: wrap;
+  gap: var(--oui-space-3);
+  padding: var(--oui-space-3) 0;
+  border-bottom: 1px solid var(--el-border-color-extra-light);
+}
+
+.balance-link-row:last-child {
+  border-bottom: 0;
 }
 
 .balance-link-summary {
+  flex: 1 1 120px;
   min-width: 0;
-  flex: 0 0 140px;
 }
 
 .balance-link-title {
-  font-size: 15px;
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-body);
   font-weight: 600;
-  color: var(--el-text-color-primary);
+  line-height: 1.4;
 }
 
-.balance-link-subtitle {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
+.balance-link-iface {
+  font-size: var(--oui-font-caption);
+  line-height: 1.5;
 }
 
-.balance-form-item {
-  margin-bottom: 0;
+.balance-link-weight {
+  display: flex;
+  align-items: center;
+  gap: var(--oui-space-2);
+  flex: none;
 }
 
-.balance-form-item-inline {
-  flex: 0 0 auto;
-  margin-left: 0;
+.balance-link-label {
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
 }
 
 .balance-link-progress {
-  flex: 1 1 auto;
-  min-width: 180px;
+  flex: 1 1 120px;
+  min-width: 0;
 }
 
 .balance-link-progress-meta {
   display: flex;
   justify-content: flex-end;
-  margin-bottom: 6px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
+  margin-bottom: var(--oui-space-1);
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
 }
 
-.balance-form-item-inline :deep(.el-form-item__label) {
-  padding-right: 4px;
-}
-
-.balance-form-item-inline :deep(.el-input-number) {
-  width: 96px;
-}
-
-.balance-actions {
-  margin-top: 18px;
-  margin-bottom: 0;
-}
-
-.balance-preview {
-  margin-top: 0;
-  padding-top: 0;
-}
-
-.balance-pie-stage {
-  position: relative;
-  width: 340px;
-  height: 340px;
-  margin-top: 16px;
-  margin-left: auto;
-  margin-right: auto;
-}
-
-.balance-pie-wrap {
+.balance-pie {
   display: flex;
   justify-content: center;
-  align-items: center;
-  width: 100%;
-  height: 100%;
+  padding: var(--oui-space-2) 0;
 }
 
 .balance-pie-chart {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 220px;
-  height: 220px;
+  width: 100%;
+  max-width: 220px;
+  aspect-ratio: 1;
   border-radius: 50%;
 }
 
@@ -810,202 +581,57 @@ export default {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 138px;
-  height: 138px;
+  width: 62%;
+  aspect-ratio: 1;
+  border: 1px solid var(--el-border-color-lighter);
   border-radius: 50%;
-  background: #fff;
-  box-shadow: inset 0 0 0 1px var(--el-border-color-lighter);
+  background: var(--el-bg-color);
 }
 
-.balance-pie-total {
-  font-size: 28px;
-  font-weight: 700;
-  color: var(--el-text-color-primary);
-  line-height: 1;
-}
-
-.balance-pie-total-label {
-  margin-top: 6px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.balance-pie-label {
-  position: absolute;
-  z-index: 2;
-}
-
-.balance-pie-label.anchor-right {
-  transform: translate(0, -50%);
-}
-
-.balance-pie-label.anchor-left {
-  transform: translate(-100%, -50%);
-}
-
-.balance-pie-label-line {
-  position: absolute;
-  top: 50%;
-  height: 1px;
-  opacity: 0.7;
-}
-
-.balance-pie-label.is-right .balance-pie-label-line {
-  left: -26px;
-}
-
-.balance-pie-label.is-left .balance-pie-label-line {
-  right: -26px;
-}
-
-.balance-pie-label-text {
-  min-width: 72px;
-}
-
-.balance-pie-label-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-.balance-pie-label-value {
-  margin-top: 2px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.balance-pie-footer {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px dashed rgba(148, 163, 184, 0.6);
-}
-
-.balance-pie-footer-meta {
-  display: flex;
-  flex-wrap: nowrap;
-  justify-content: center;
-  gap: 10px;
-  overflow-x: auto;
-}
-
-.balance-pie-footer-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: rgba(148, 163, 184, 0.14);
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.balance-pie-footer-legend {
-  margin-top: 14px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  overflow-x: hidden;
-}
-
-.balance-pie-footer-legend-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border-radius: 12px;
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  background: rgba(248, 250, 252, 0.6);
-}
-
-.balance-pie-footer-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  flex: 0 0 auto;
-}
-
-.balance-pie-footer-legend-name {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-  line-height: 1.2;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 140px;
-}
-
-.balance-pie-footer-legend-text {
-  min-width: 0;
+.balance-legend {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--oui-space-2);
+  margin-top: var(--oui-space-4);
+  padding-top: var(--oui-space-3);
+  border-top: var(--oui-border);
 }
 
-.balance-pie-footer-legend-top {
+.balance-legend-item {
   display: flex;
   align-items: center;
+  gap: var(--oui-space-2);
   min-width: 0;
+  font-size: var(--oui-font-caption);
 }
 
-.balance-pie-footer-legend-bottom {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  line-height: 1.2;
+.balance-legend-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.balance-legend-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--oui-text-2);
+  font-size: var(--oui-font-caption);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.balance-pie-footer-legend-value {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  line-height: 1.2;
-  flex: 0 0 auto;
-}
-
-.balance-pie-footer-legend-sep {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  opacity: 0.7;
-  flex: 0 0 auto;
+.balance-legend-value {
+  flex: none;
+  font-size: var(--oui-font-caption);
+  white-space: nowrap;
 }
 
 @media (max-width: 768px) {
-  .balance-split {
+  .balance-grid {
     grid-template-columns: 1fr;
-    gap: 16px;
-  }
-
-  .balance-split::after {
-    display: none;
-  }
-
-  .balance-pie-stage {
-    width: 280px;
-    height: 280px;
-  }
-
-  .balance-pie-footer-meta {
-    justify-content: center;
-  }
-
-  .balance-links-header,
-  .balance-link-card-header,
-  .balance-pie-label-text {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
-
-@media (max-width: 720px) {
-  :deep(.mode-panel .el-card__header) {
-    padding: 16px 16px 0;
-  }
-
-  :deep(.mode-panel .el-card__body) {
-    padding: 12px 16px 16px;
+    gap: var(--oui-space-4);
   }
 }
 </style>

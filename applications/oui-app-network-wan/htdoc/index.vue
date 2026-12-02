@@ -1,106 +1,136 @@
 <template>
   <div>
     <!-- 主页面 -->
-    <div v-if="currentView === 'main'" class="container">
-      <div v-if="loading" class="loading-overlay">
-        <span class="loading-spinner" />
-        <p class="loading-text">加载中...</p>
+    <div v-if="currentView === 'main'" class="oui-page">
+      <div class="oui-page-header">
+        <div class="oui-page-heading">
+          <h1 class="oui-page-title">广域网</h1>
+          <div class="oui-page-desc">集中查看移动数据、有线网口状态与实时流量</div>
+        </div>
       </div>
+
+      <section v-if="loading" class="oui-section">
+        <div class="oui-section-body loading-overlay">
+          <span class="loading-spinner" />
+          <p class="loading-text">加载中...</p>
+        </div>
+      </section>
+
       <template v-else>
-      <!-- 广域网链路 Section -->
-      <div class="section">
-        <div class="section-header">{{ $t('Wan Area') }}</div>
-        <div class="section-content wan-section">
-          <div class="wan-group">
-            <div class="wan-table-row wan-table-row-sim wan-table-row-header">
-              <div class="wan-group-title">移动数据</div>
-              <div class="subnet-info-wan">
-                <span>名称</span>
-                <span>{{ $t('Operator') }}</span>
-                <span>{{ $t('Real Network Access') }}</span>
-                <span>APN</span>
-                <span>{{ $t('Frequency Band') }}</span>
-                <span>RSRP/dBm</span>
-                <span class="status-column">{{ $t('Status') }}</span>
-                <span> </span>
+        <section class="oui-section">
+          <div class="oui-section-header">
+            <span class="oui-section-title">WAN 区域</span>
+            <span class="oui-muted">{{ simEntries.length }} 个移动数据 · {{ wanPortEntries.length }} 个有线网口</span>
+          </div>
+          <div class="oui-section-body">
+            <div class="wan-group">
+              <div class="wan-group-header">
+                <span class="wan-group-title">移动数据</span>
+                <span class="oui-muted">点击任意链路进入配置</span>
+              </div>
+              <div class="wan-table-scroll">
+                <div class="wan-table">
+                  <div class="wan-table-row wan-table-row-sim wan-table-head">
+                    <span></span>
+                    <span>名称</span>
+                    <span>{{ $t('Operator') }}</span>
+                    <span>{{ $t('Real Network Access') }}</span>
+                    <span>APN</span>
+                    <span>{{ $t('Frequency Band') }}</span>
+                    <span>RSRP/dBm</span>
+                    <span>{{ $t('Status') }}</span>
+                    <span></span>
+                  </div>
+                  <div
+                    v-for="(item, idx) in simEntries"
+                    :key="'sim-' + item.index"
+                    class="wan-table-row wan-table-row-sim wan-table-row-clickable"
+                    @click="editSubWan(item.wan, item.index)"
+                  >
+                    <span class="wan-cell-leading">
+                      <svg class="subnet-icon-svg" viewBox="0 0 23 23" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                        <path d="M6 3C5.44772 3 5 3.44772 5 4V20C5 20.5523 5.44772 21 6 21H18C18.5523 21 19 20.5523 19 20V8L14 3H6Z" class="wan-icon-doc"/>
+                        <path d="M14 3V7C14 7.55228 14.4477 8 15 8H19" class="wan-icon-doc-line"/>
+                        <text x="10" y="16" text-anchor="middle" font-size="12" font-weight="bold" class="wan-icon-text">{{ idx + 1 }}</text>
+                      </svg>
+                    </span>
+                    <span class="wan-cell wan-cell-name" :title="item.wan.settings.alias">{{ item.wan.settings.alias }}</span>
+                    <span class="wan-cell" :title="item.wan.sim.operator || (item.wan.sim.mcc + item.wan.sim.mnc) || '-'">{{ item.wan.sim.operator || (item.wan.sim.mcc + item.wan.sim.mnc) || '-' }}</span>
+                    <span class="wan-cell" :title="item.wan.status.rat === 'NOSERVICE' ? '无服务' : (item.wan.status.rat || '-')">{{ item.wan.status.rat === 'NOSERVICE' ? '无服务' : (item.wan.status.rat || '-') }}</span>
+                    <span class="wan-cell" :title="item.wan.settings.apn">{{ item.wan.settings.apn }}</span>
+                    <span class="wan-cell" :title="getRealBandTypeText(item.index)">{{ getRealBandTypeText(item.index) }}</span>
+                    <span class="wan-cell wan-signal-cell">
+                      <svg class="signal-icon" viewBox="0 0 16 12" width="16" height="12" aria-hidden="true">
+                        <rect x="0" y="8" width="3" height="4" rx="0.5" class="signal-bar" :class="{ 'is-active': getRsrpLevel(item.index) >= 1 }" />
+                        <rect x="4" y="5" width="3" height="7" rx="0.5" class="signal-bar" :class="{ 'is-active': getRsrpLevel(item.index) >= 2 }" />
+                        <rect x="8" y="2" width="3" height="10" rx="0.5" class="signal-bar" :class="{ 'is-active': getRsrpLevel(item.index) >= 3 }" />
+                        <rect x="12" y="0" width="3" height="12" rx="0.5" class="signal-bar" :class="{ 'is-active': getRsrpLevel(item.index) >= 4 }" />
+                      </svg>
+                      <span class="wan-rsrp" :class="{ 'is-weak': getRsrpLevel(item.index) === 1 }" :title="getRsrpText(item.index)">{{ getRsrpText(item.index) }}</span>
+                    </span>
+                    <span class="wan-cell wan-status-cell">
+                      <span class="oui-status" :class="getStatusTone(item.index)" :title="getStatusText(item.index)">{{ getStatusText(item.index) }}</span>
+                    </span>
+                    <span class="wan-arrow">›</span>
+                  </div>
+                </div>
               </div>
             </div>
-            <hr />
-            <div class="wan-table-row wan-table-row-sim wan-table-row-clickable" v-for="(item, idx) in simEntries" :key="'sim-' + item.index" @click="editSubWan(item.wan, item.index)">
-              <div class="wan-table-leading">
-                <svg class="subnet-icon-svg" viewBox="0 0 23 23" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M6 3C5.44772 3 5 3.44772 5 4V20C5 20.5523 5.44772 21 6 21H18C18.5523 21 19 20.5523 19 20V8L14 3H6Z" fill="#DCFCE7" stroke="#22C55E" stroke-width="1.5"/>
-                  <path d="M14 3V7C14 7.55228 14.4477 8 15 8H19" fill="none" stroke="#22C55E" stroke-width="1.5"/>
-                  <text x="10" y="16" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="bold" fill="#15803D">{{ idx + 1 }}</text>
-                </svg>
+
+            <div v-if="wanPortEntries.length > 0" class="wan-group">
+              <div class="wan-group-header">
+                <span class="wan-group-title">有线网</span>
+                <span class="oui-muted">{{ wanPortEntries.length }} 个网口</span>
               </div>
-              <div class="subnet-info-wan">
-                <span>{{ item.wan.settings.alias }}</span>
-                <span>{{ item.wan.sim.operator || (item.wan.sim.mcc + item.wan.sim.mnc) }}</span>
-                <span>{{ item.wan.status.rat === 'NOSERVICE' ? '无服务' : item.wan.status.rat }}</span>
-                <span>{{ item.wan.settings.apn }}</span>
-                <span>{{ getRealBandTypeText(item.index) }}</span>
-                <span class="signal-icon-wrapper">
-                  <svg class="signal-icon" viewBox="0 0 16 12" width="16" height="12">
-                    <rect x="0" y="8" width="3" height="4" rx="0.5" :fill="getRsrpLevel(item.index) >= 1 ? getRsrpLevelColor(item.index) : '#ddd'" />
-                    <rect x="4" y="5" width="3" height="7" rx="0.5" :fill="getRsrpLevel(item.index) >= 2 ? getRsrpLevelColor(item.index) : '#ddd'" />
-                    <rect x="8" y="2" width="3" height="10" rx="0.5" :fill="getRsrpLevel(item.index) >= 3 ? getRsrpLevelColor(item.index) : '#ddd'" />
-                    <rect x="12" y="0" width="3" height="12" rx="0.5" :fill="getRsrpLevel(item.index) >= 4 ? getRsrpLevelColor(item.index) : '#ddd'" />
-                  </svg><span :class="'rsrp-level-' + getRsrpLevel(item.index)">{{ getRsrpText(item.index) }}</span>
-                </span>
-                <span class="status-marquee"><span class="status-marquee-text">{{ getStatusText(item.index) }}</span></span>
-                <span class="subnet-arrow">›</span>
+              <div class="wan-table-scroll">
+                <div class="wan-table">
+                  <div class="wan-table-row wan-table-row-port wan-table-head">
+                    <span></span>
+                    <span>名称</span>
+                    <span>{{ $t('Interface') }}</span>
+                    <span>协议</span>
+                    <span>{{ $t('Status') }}</span>
+                    <span></span>
+                  </div>
+                  <div
+                    v-for="(item, idx) in wanPortEntries"
+                    :key="'wan-' + (item.wan.uci && item.wan.uci.name ? item.wan.uci.name : idx)"
+                    class="wan-table-row wan-table-row-port wan-table-row-clickable"
+                    @click="editSubWan(item.wan, item.index)"
+                  >
+                    <span class="wan-cell-leading">
+                      <svg class="subnet-icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                        <rect x="2" y="5" width="20" height="14" rx="2" ry="2" class="wan-icon-screen"/>
+                        <rect x="6" y="8" width="12" height="8" rx="1" ry="1" class="wan-icon-screen-inner"/>
+                        <rect x="7" y="10" width="1" height="4" class="wan-icon-tick"/>
+                        <rect x="9" y="10" width="1" height="4" class="wan-icon-tick"/>
+                        <rect x="11" y="10" width="1" height="4" class="wan-icon-tick"/>
+                        <rect x="13" y="10" width="1" height="4" class="wan-icon-tick"/>
+                        <rect x="15" y="10" width="1" height="4" class="wan-icon-tick"/>
+                        <rect x="16" y="10" width="1" height="4" class="wan-icon-tick"/>
+                      </svg>
+                    </span>
+                    <span class="wan-cell wan-cell-name" :title="item.wan.settings.alias">{{ item.wan.settings.alias }}</span>
+                    <span class="wan-cell" :title="item.wan.settings.interface || '-'">{{ item.wan.settings.interface || '-' }}</span>
+                    <span class="wan-cell" :title="item.wan.status.interface.proto === 'STATIC' ? '静态IP' : (item.wan.status.interface.proto || '-')">{{ item.wan.status.interface.proto === 'STATIC' ? '静态IP' : (item.wan.status.interface.proto || '-') }}</span>
+                    <span class="wan-cell wan-status-cell">
+                      <span class="oui-status" :class="getPortStatusTone(item.wan.status.interface.status)" :title="item.wan.status.interface.status || '-'">{{ item.wan.status.interface.status || '-' }}</span>
+                    </span>
+                    <span class="wan-arrow">›</span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
+        </section>
 
-          <div class="wan-group" v-if="wanPortEntries.length > 0">
-            <div class="wan-table-row wan-table-row-port wan-table-row-header">
-              <div class="wan-group-title">有线网</div>
-              <div class="subnet-info-wan-port">
-                <span>名称</span>
-                <span>{{ $t('Interface') }}</span>
-                <span>协议</span>
-                <span class="status-column">{{ $t('Status') }}</span>
-                <span> </span>
-              </div>
-            </div>
-            <hr />
-            <div class="wan-table-row wan-table-row-port wan-table-row-clickable" v-for="(item, idx) in wanPortEntries" :key="'wan-' + (item.wan.uci && item.wan.uci.name ? item.wan.uci.name : idx)" @click="editSubWan(item.wan, item.index)">
-              <div class="wan-table-leading">
-                <svg class="subnet-icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <rect x="2" y="5" width="20" height="14" rx="2" ry="2" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.5"/>
-                  <rect x="6" y="8" width="12" height="8" rx="1" ry="1" fill="#000"/>
-                  <rect x="7" y="10" width="1" height="4" fill="#fff"/>
-                  <rect x="9" y="10" width="1" height="4" fill="#fff"/>
-                  <rect x="11" y="10" width="1" height="4" fill="#fff"/>
-                  <rect x="13" y="10" width="1" height="4" fill="#fff"/>
-                  <rect x="15" y="10" width="1" height="4" fill="#fff"/>
-                  <rect x="16" y="10" width="1" height="4" fill="#fff"/>
-                </svg>
-              </div>
-              <div class="subnet-info-wan-port">
-                <span>{{ item.wan.settings.alias }}</span>
-                <span>{{ item.wan.settings.interface || '-' }}</span>
-                <span>{{ item.wan.status.interface.proto === 'STATIC' ? '静态IP' : (item.wan.status.interface.proto || '-') }}</span>
-                <span class="status-marquee"><span class="status-marquee-text">{{ item.wan.status.interface.status || '-' }}</span></span>
-                <span class="subnet-arrow">›</span>
-              </div>
-            </div>
+        <section class="oui-section">
+          <div class="oui-section-header">
+            <span class="oui-section-title">实时流量</span>
+            <button class="traffic-refresh-btn" type="button" @click="refreshTrafficNow">刷新</button>
           </div>
-
-        </div>
-      </div>
-
-
-      <!-- 流量图表曲线 -->
-      <div class="section">
-        <div class="section-header">
-          <span>实时流量</span>
-          <button class="traffic-refresh-btn" type="button" @click="refreshTrafficNow">刷新</button>
-        </div>
-        <div class="section-content">
-          <div class="traffic-panes">
+          <div class="oui-section-body">
+            <div class="traffic-panes">
             <div class="traffic-pane">
               <div class="traffic-title">下行</div>
               <div class="traffic-chart">
@@ -111,11 +141,11 @@
                     :points="getTrafficPoints('rx', item.index)"
                     :style="getTrafficLineStyle(item.index)"
                   />
-                  <line x1="0" :y1="traffic.height * 0.25" :x2="traffic.width" :y2="traffic.height * 0.25" style="stroke:black;stroke-width:0.1" />
+                  <line x1="0" :y1="traffic.height * 0.25" :x2="traffic.width" :y2="traffic.height * 0.25" class="traffic-grid-line" />
                   <text x="20" :y="traffic.height * 0.24" class="traffic-label">{{ getTrafficLabel('rx', 0.75) }}</text>
-                  <line x1="0" :y1="traffic.height * 0.50" :x2="traffic.width" :y2="traffic.height * 0.50" style="stroke:black;stroke-width:0.1" />
+                  <line x1="0" :y1="traffic.height * 0.50" :x2="traffic.width" :y2="traffic.height * 0.50" class="traffic-grid-line" />
                   <text x="20" :y="traffic.height * 0.49" class="traffic-label">{{ getTrafficLabel('rx', 0.50) }}</text>
-                  <line x1="0" :y1="traffic.height * 0.75" :x2="traffic.width" :y2="traffic.height * 0.75" style="stroke:black;stroke-width:0.1" />
+                  <line x1="0" :y1="traffic.height * 0.75" :x2="traffic.width" :y2="traffic.height * 0.75" class="traffic-grid-line" />
                   <text x="20" :y="traffic.height * 0.74" class="traffic-label">{{ getTrafficLabel('rx', 0.25) }}</text>
                   <line
                     v-for="item in trafficMarkerEntriesRx"
@@ -158,11 +188,11 @@
                     :points="getTrafficPoints('tx', item.index)"
                     :style="getTrafficLineStyle(item.index)"
                   />
-                  <line x1="0" :y1="traffic.height * 0.25" :x2="traffic.width" :y2="traffic.height * 0.25" style="stroke:black;stroke-width:0.1" />
+                  <line x1="0" :y1="traffic.height * 0.25" :x2="traffic.width" :y2="traffic.height * 0.25" class="traffic-grid-line" />
                   <text x="20" :y="traffic.height * 0.24" class="traffic-label">{{ getTrafficLabel('tx', 0.75) }}</text>
-                  <line x1="0" :y1="traffic.height * 0.50" :x2="traffic.width" :y2="traffic.height * 0.50" style="stroke:black;stroke-width:0.1" />
+                  <line x1="0" :y1="traffic.height * 0.50" :x2="traffic.width" :y2="traffic.height * 0.50" class="traffic-grid-line" />
                   <text x="20" :y="traffic.height * 0.49" class="traffic-label">{{ getTrafficLabel('tx', 0.50) }}</text>
-                  <line x1="0" :y1="traffic.height * 0.75" :x2="traffic.width" :y2="traffic.height * 0.75" style="stroke:black;stroke-width:0.1" />
+                  <line x1="0" :y1="traffic.height * 0.75" :x2="traffic.width" :y2="traffic.height * 0.75" class="traffic-grid-line" />
                   <text x="20" :y="traffic.height * 0.74" class="traffic-label">{{ getTrafficLabel('tx', 0.25) }}</text>
                   <line
                     v-for="item in trafficMarkerEntriesTx"
@@ -196,78 +226,47 @@
             </div>
           </div>
 
-          <div class="traffic-legend">
-            <div class="traffic-legend-row traffic-legend-header">
-              <div class="traffic-legend-cell">链路</div>
-              <div class="traffic-legend-cell">下行带宽 / 总带宽占比</div>
-              <div class="traffic-legend-cell">下行流量统计</div>
-              <div class="traffic-legend-cell">上行带宽 / 总带宽占比</div>
-              <div class="traffic-legend-cell">上行流量统计</div>
-            </div>
-            <div class="traffic-legend-row">
-              <div class="traffic-legend-cell">
-                <span class="traffic-legend-badge" :style="{ ...getTrafficBadgeStyle(-1), color: '#000' }">总计</span>
-              </div>
-              <div class="traffic-legend-cell">
-                <span class="traffic-rate">
-                  <span class="traffic-rate-value">{{ formatRateValue(getTrafficTotal('rx', 'cur')) }}</span>
-                  <span class="traffic-rate-unit">{{ formatRateUnit(getTrafficTotal('rx', 'cur')) }}</span>
-                </span>
-              </div>
-              <div class="traffic-legend-cell">
-                <span class="traffic-bytes">
-                  <span class="traffic-bytes-value">{{ formatBytesValue(getInterfaceBytesTotal('rx')) }}</span>
-                  <span class="traffic-bytes-unit">{{ formatBytesUnit(getInterfaceBytesTotal('rx')) }}</span>
-                </span>
-              </div>
-              <div class="traffic-legend-cell">
-                <span class="traffic-rate">
-                  <span class="traffic-rate-value">{{ formatRateValue(getTrafficTotal('tx', 'cur')) }}</span>
-                  <span class="traffic-rate-unit">{{ formatRateUnit(getTrafficTotal('tx', 'cur')) }}</span>
-                </span>
-              </div>
-              <div class="traffic-legend-cell">
-                <span class="traffic-bytes">
-                  <span class="traffic-bytes-value">{{ formatBytesValue(getInterfaceBytesTotal('tx')) }}</span>
-                  <span class="traffic-bytes-unit">{{ formatBytesUnit(getInterfaceBytesTotal('tx')) }}</span>
-                </span>
-              </div>
-            </div>
-            <div class="traffic-legend-row" v-for="item in trafficEntries" :key="'legend-' + item.index">
-              <div class="traffic-legend-cell">
-                <span class="traffic-legend-badge" :style="{ ...getTrafficBadgeStyle(item.index), color: '#000' }">{{ item.wan.settings.alias || ('WAN' + (item.index + 1)) }}</span>
-              </div>
-              <div class="traffic-legend-cell">
-                <span class="traffic-rate">
-                  <span class="traffic-rate-value">{{ formatRateValue(getTrafficStat('rx', item.index, 'cur')) }}</span>
-                  <span class="traffic-rate-unit">{{ formatRateUnit(getTrafficStat('rx', item.index, 'cur')) }}</span>
-                  <span class="traffic-rate-pct">{{ formatPercent(getTrafficStat('rx', item.index, 'cur'), getTrafficTotal('rx', 'cur')) }}</span>
-                </span>
-              </div>
-              <div class="traffic-legend-cell">
-                <span class="traffic-bytes">
-                  <span class="traffic-bytes-value">{{ formatBytesValue(getInterfaceBytes(item.index, 'rx')) }}</span>
-                  <span class="traffic-bytes-unit">{{ formatBytesUnit(getInterfaceBytes(item.index, 'rx')) }}</span>
-                </span>
-              </div>
-              <div class="traffic-legend-cell">
-                <span class="traffic-rate">
-                  <span class="traffic-rate-value">{{ formatRateValue(getTrafficStat('tx', item.index, 'cur')) }}</span>
-                  <span class="traffic-rate-unit">{{ formatRateUnit(getTrafficStat('tx', item.index, 'cur')) }}</span>
-                  <span class="traffic-rate-pct">{{ formatPercent(getTrafficStat('tx', item.index, 'cur'), getTrafficTotal('tx', 'cur')) }}</span>
-                </span>
-              </div>
-              <div class="traffic-legend-cell">
-                <span class="traffic-bytes">
-                  <span class="traffic-bytes-value">{{ formatBytesValue(getInterfaceBytes(item.index, 'tx')) }}</span>
-                  <span class="traffic-bytes-unit">{{ formatBytesUnit(getInterfaceBytes(item.index, 'tx')) }}</span>
-                </span>
+            <div class="traffic-legend">
+              <div class="traffic-legend-scroll">
+                <div class="traffic-legend-table">
+                  <div class="traffic-legend-row traffic-legend-head">
+                    <div class="traffic-legend-name">链路</div>
+                    <div>下行带宽</div>
+                    <div>下行流量</div>
+                    <div>上行带宽</div>
+                    <div>上行流量</div>
+                  </div>
+                  <div class="traffic-legend-row">
+                    <div class="traffic-legend-name">
+                      <span class="traffic-legend-dot" :style="{ background: getTrafficColor(-1) }" />
+                      <span class="oui-nowrap">总计</span>
+                    </div>
+                    <div class="traffic-legend-value oui-mono">{{ formatRateValue(getTrafficTotal('rx', 'cur')) }} <span class="oui-muted">{{ formatRateUnit(getTrafficTotal('rx', 'cur')) }}</span></div>
+                    <div class="traffic-legend-value oui-mono">{{ formatBytesValue(getInterfaceBytesTotal('rx')) }} <span class="oui-muted">{{ formatBytesUnit(getInterfaceBytesTotal('rx')) }}</span></div>
+                    <div class="traffic-legend-value oui-mono">{{ formatRateValue(getTrafficTotal('tx', 'cur')) }} <span class="oui-muted">{{ formatRateUnit(getTrafficTotal('tx', 'cur')) }}</span></div>
+                    <div class="traffic-legend-value oui-mono">{{ formatBytesValue(getInterfaceBytesTotal('tx')) }} <span class="oui-muted">{{ formatBytesUnit(getInterfaceBytesTotal('tx')) }}</span></div>
+                  </div>
+                  <div v-for="item in trafficEntries" :key="'legend-' + item.index" class="traffic-legend-row">
+                    <div class="traffic-legend-name">
+                      <span class="traffic-legend-dot" :style="{ background: getTrafficColor(item.index) }" />
+                      <span class="oui-nowrap" :title="item.wan.settings.alias || ('WAN' + (item.index + 1))">{{ item.wan.settings.alias || ('WAN' + (item.index + 1)) }}</span>
+                    </div>
+                    <div class="traffic-legend-value oui-mono">
+                      {{ formatRateValue(getTrafficStat('rx', item.index, 'cur')) }} <span class="oui-muted">{{ formatRateUnit(getTrafficStat('rx', item.index, 'cur')) }}</span>
+                      <span class="traffic-legend-pct">{{ formatPercent(getTrafficStat('rx', item.index, 'cur'), getTrafficTotal('rx', 'cur')) }}</span>
+                    </div>
+                    <div class="traffic-legend-value oui-mono">{{ formatBytesValue(getInterfaceBytes(item.index, 'rx')) }} <span class="oui-muted">{{ formatBytesUnit(getInterfaceBytes(item.index, 'rx')) }}</span></div>
+                    <div class="traffic-legend-value oui-mono">
+                      {{ formatRateValue(getTrafficStat('tx', item.index, 'cur')) }} <span class="oui-muted">{{ formatRateUnit(getTrafficStat('tx', item.index, 'cur')) }}</span>
+                      <span class="traffic-legend-pct">{{ formatPercent(getTrafficStat('tx', item.index, 'cur'), getTrafficTotal('tx', 'cur')) }}</span>
+                    </div>
+                    <div class="traffic-legend-value oui-mono">{{ formatBytesValue(getInterfaceBytes(item.index, 'tx')) }} <span class="oui-muted">{{ formatBytesUnit(getInterfaceBytes(item.index, 'tx')) }}</span></div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      </div>
-
+        </section>
       </template>
     </div>
 
@@ -855,15 +854,26 @@ export default {
         this._inFlight[key] = false
       })
     },
-    // 根据状态字符串返回对应的 CSS 类名
-    getStatusClass(status) {
-      switch (status) {
-      case 'connected': return 'status-connected'
-      case 'disconnected': return 'status-disconnected'
-      case 'dialing': return 'status-dialing'
-      case 'nosim': return 'status-nosim'
-      default: return ''
-      }
+    // 状态文本对应的语义颜色
+    getStatusTone(index) {
+      const text = this.getStatusText(index)
+      if (/在线/.test(text))
+        return 'is-success'
+      if (/无服务|拨号中/.test(text))
+        return 'is-warning'
+      if (/离线|不存在|未插卡|已禁用/.test(text))
+        return 'is-danger'
+      return ''
+    },
+    getPortStatusTone(status) {
+      const text = String(status || '').trim().toLowerCase()
+      if (!text || text === '-')
+        return ''
+      if (/^(up|online|connected)$|在线|已连接|正常/.test(text))
+        return 'is-success'
+      if (/拨号|connecting|pending/.test(text))
+        return 'is-warning'
+      return 'is-danger'
     },
     // 一次 RPC 拉取 sim 链路全部展示数据(后端 sim.getOverview 聚合
     // getStatus + getProductInfo + getInterfaceStatus 三个旧接口)
@@ -1206,15 +1216,24 @@ export default {
       if (this.traffic.series.rx[index].length > this.traffic.dataWanted) this.traffic.series.rx[index].shift()
       if (this.traffic.series.tx[index].length > this.traffic.dataWanted) this.traffic.series.tx[index].shift()
     },
-    // 每个链路用不同的颜色标识
+    // 每个链路用不同的颜色标识(统一使用主题语义色)
     getTrafficColor(index) {
-      const colors = ['#ef4444', '#3b82f6', '#22c55e', '#f97316', '#a855f7', '#ec4899', '#f59e0b', '#14b8a6', '#06b6d4', '#84cc16']
+      if (index < 0)
+        return 'var(--el-text-color-secondary)'
+      const colors = [
+        'var(--el-color-primary)',
+        'var(--el-color-success)',
+        'var(--el-color-warning)',
+        'var(--el-color-danger)',
+        'var(--el-color-info)',
+        'var(--el-text-color-secondary)'
+      ]
       return colors[index % colors.length]
     },
     // 获取流量图表的线条样式（填充色、透明度、边框等）
     getTrafficLineStyle(index) {
       const color = this.getTrafficColor(index)
-      return `fill:${color};fill-opacity:${this.traffic.fillOpacity};stroke:black;stroke-width:0.15;stroke-linejoin:round;stroke-linecap:round`
+      return `fill:${color};fill-opacity:${this.traffic.fillOpacity};stroke:${color};stroke-width:1;stroke-linejoin:round;stroke-linecap:round`
     },
     // 判断指定方向（rx/tx）的链路是否已有流量数据序列
     hasTrafficSeries(direction, index) {
@@ -1249,38 +1268,7 @@ export default {
     // 获取流量标记点的样式（圆点）
     getTrafficMarkerDotStyle(index) {
       const color = this.getTrafficColor(index)
-      return `fill:${color};stroke:#000;stroke-width:0.35`
-    },
-    // 将十六进制颜色转换为 rgba 格式
-    hexToRgba(hex, alpha) {
-      const raw = String(hex || '').replace('#', '')
-      const a = Number(alpha)
-      const opacity = Number.isFinite(a) ? Math.min(1, Math.max(0, a)) : 1
-      if (raw.length === 3) {
-        const r = parseInt(raw[0] + raw[0], 16)
-        const g = parseInt(raw[1] + raw[1], 16)
-        const b = parseInt(raw[2] + raw[2], 16)
-        return `rgba(${r},${g},${b},${opacity})`
-      }
-      if (raw.length >= 6) {
-        const r = parseInt(raw.slice(0, 2), 16)
-        const g = parseInt(raw.slice(2, 4), 16)
-        const b = parseInt(raw.slice(4, 6), 16)
-        return `rgba(${r},${g},${b},${opacity})`
-      }
-      return `rgba(0,0,0,${opacity})`
-    },
-    // 获取流量图表的填充颜色（带透明度）
-    getTrafficFillColor(index) {
-      const color = index === -1 ? '#ff7f00' : this.getTrafficColor(index)
-      return this.hexToRgba(color, this.traffic.fillOpacity)
-    },
-    // 获取流量图标的背景样式（用于 Legend）
-    getTrafficBadgeStyle(index) {
-      return {
-        backgroundColor: this.getTrafficFillColor(index),
-        border: '1px solid rgba(0,0,0,0.15)'
-      }
+      return `fill:${color};stroke:var(--el-bg-color);stroke-width:1`
     },
     // 获取所有链路中指定方向（rx/tx）的最大速率（字节/秒
     getTrafficMax(direction) {
@@ -1747,10 +1735,6 @@ export default {
       if (n >= -100) return 2
       return 1
     },
-    getRsrpLevelColor(index) {
-      const colors = { 4: '#22c55e', 3: '#84cc16', 2: '#eab308', 1: '#ef4444', 0: '#ccc' }
-      return colors[this.getRsrpLevel(index)] || '#ccc'
-    },
     // 切换到WAN配置页面
     editSubWan(wan, index) {
       this.selectedWan = wan
@@ -1797,83 +1781,65 @@ export default {
 </script>
 
 <style scoped>
-.container {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 20px;
+.wan-group + .wan-group {
+  margin-top: var(--oui-space-4);
+  padding-top: var(--oui-space-4);
+  border-top: var(--oui-border);
 }
 
-.section {
-  border-radius: 8px;
-  margin-bottom: 20px;
-  overflow: hidden;
-  border: 1px var(--el-border-color) var(--el-border-style);
-}
-
-.section-header {
-  padding: 15px 20px;
-  border-bottom: 1px solid var(--el-border-color);
-  font-size: 16px;
-  font-weight: 500;
-  color: var(--el-text-color-primary);
-  background-color: var(--el-fill-color-light);
+.wan-group-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
-
-.section-content {
-  padding: 20px;
-  background-color: var(--el-bg-color);
-}
-
-.wan-section {
-  min-height: 80px;
-}
-
-.wan-group {
-  padding-bottom: 14px;
-}
-
-.wan-group + .wan-group {
-  border-top: 1px solid var(--el-border-color);
-  padding-top: 14px;
+  gap: var(--oui-space-3);
+  margin-bottom: var(--oui-space-2);
 }
 
 .wan-group-title {
-  width: 56px;
-  margin-right: 0;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--el-text-color-primary);
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-section);
+  font-weight: 600;
+}
+
+.wan-table-scroll {
+  overflow-x: auto;
+}
+
+.wan-table {
+  min-width: 960px;
 }
 
 .wan-table-row {
   display: grid;
-  column-gap: 12px;
+  column-gap: var(--oui-space-3);
   align-items: center;
-  padding: 12px 20px;
-  border-radius: 6px;
-  margin-bottom: 10px;
-  color: var(--el-text-color-primary);
-  font-size: 13px;
+  padding: var(--oui-space-3);
+  border-bottom: 1px solid var(--el-border-color-extra-light);
+  color: var(--oui-text-2);
+  font-size: var(--oui-font-body);
+}
+
+.wan-table > .wan-table-row:last-child {
+  border-bottom: 0;
 }
 
 .wan-table-row-sim {
-  grid-template-columns: 56px 100px 100px 120px 100px 120px 90px 1fr 18px;
+  grid-template-columns:
+    40px minmax(120px, 1.1fr) minmax(96px, 0.9fr) minmax(130px, 1.1fr)
+    minmax(96px, 0.9fr) minmax(96px, 0.9fr) minmax(120px, 1fr) minmax(160px, 1.4fr) 18px;
 }
 
 .wan-table-row-port {
-  grid-template-columns: 56px 120px 100px 100px 100px 18px;
+  grid-template-columns:
+    40px minmax(140px, 1.2fr) minmax(120px, 1fr) minmax(120px, 1fr) minmax(160px, 1.4fr) 18px;
 }
 
-.wan-table-row-header {
-  margin-bottom: 0;
+.wan-table-head {
+  padding-top: var(--oui-space-2);
+  padding-bottom: var(--oui-space-2);
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+  font-weight: 500;
 }
 
 .wan-table-row-clickable {
@@ -1882,59 +1848,82 @@ export default {
 }
 
 .wan-table-row-clickable:hover {
-  background-color: var(--el-fill-color-light);
+  background-color: var(--el-fill-color-lighter);
 }
 
-.wan-table-leading {
-  width: 56px;
+.wan-cell-leading {
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.wan-table-leading .subnet-icon-svg {
-  margin-right: 0;
-}
-
-.subnet-info-wan-port {
-  display: contents;
-}
-
-.subnet-info-wan-port span {
-  text-align: center;
+.wan-cell {
+  min-width: 0;
   overflow: hidden;
+  color: var(--oui-text-2);
+  font-size: var(--oui-font-body);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.subnet-section {
-  min-height: 120px;
+.wan-cell-name {
+  color: var(--oui-text-1);
+  font-weight: 500;
+}
+
+.wan-signal-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--oui-space-1);
+}
+
+.wan-rsrp {
+  color: var(--oui-text-2);
+}
+
+.wan-rsrp.is-weak {
+  color: var(--el-color-danger);
+}
+
+.wan-status-cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.wan-status-cell .oui-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .traffic-title {
+  margin-bottom: var(--oui-space-2);
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-body);
   font-weight: 600;
-  margin-bottom: 10px;
 }
 
 .traffic-refresh-btn {
   height: 28px;
-  padding: 0 12px;
-  border-radius: 6px;
-  border: 1px solid var(--el-border-color);
+  padding: 0 var(--oui-space-3);
+  border: var(--oui-border);
+  border-radius: var(--oui-radius-sm);
   background: var(--el-bg-color);
-  color: var(--el-text-color-primary);
+  color: var(--oui-text-2);
+  font-size: var(--oui-font-caption);
   cursor: pointer;
-  font-size: 13px;
 }
 
 .traffic-refresh-btn:hover {
   background: var(--el-fill-color-light);
+  color: var(--oui-text-1);
 }
 
 .traffic-panes {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--oui-space-4);
 }
 
 .traffic-pane {
@@ -1943,307 +1932,182 @@ export default {
 
 .traffic-chart {
   width: 100%;
-  height: 300px;
-  border: 1px solid #000;
-  background-color: #fff;
+  padding: var(--oui-space-2) 0;
+  border: var(--oui-border);
+  border-radius: var(--oui-radius);
+  background: transparent;
 }
 
 .traffic-svg {
-  width: 100%;
-  height: 300px;
   display: block;
+  width: 100%;
+  height: 240px;
+  background: transparent;
+}
+
+.traffic-grid-line {
+  stroke: var(--el-border-color);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
 }
 
 .traffic-label {
-  fill: #333;
-  font-size: 9pt;
-  font-family: sans-serif;
+  fill: var(--el-text-color-secondary);
+  font-size: var(--oui-font-caption);
 }
 
 .traffic-marker-text {
-  font-size: 10px;
-  font-family: sans-serif;
-  stroke: #fff;
+  font-size: var(--oui-font-caption);
+  stroke: var(--el-bg-color);
   stroke-width: 3px;
   paint-order: stroke;
   dominant-baseline: central;
 }
 
 .traffic-scale {
+  margin-top: var(--oui-space-2);
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
   text-align: right;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  margin: 6px 0 10px;
 }
 
 .traffic-legend {
-  margin-top: 16px;
-  overflow-x: hidden;
+  margin-top: var(--oui-space-5);
+}
+
+.traffic-legend-scroll {
+  overflow-x: auto;
+}
+
+.traffic-legend-table {
+  min-width: 760px;
+  overflow: hidden;
+  border: var(--oui-border);
+  border-radius: var(--oui-radius);
 }
 
 .traffic-legend-row {
   display: grid;
-  grid-template-columns: 140px 220px 140px 220px 140px;
-  gap: 8px;
+  grid-template-columns: minmax(150px, 1.2fr) repeat(4, minmax(120px, 1fr));
+  gap: var(--oui-space-3);
   align-items: center;
+  padding: 10px var(--oui-space-4);
+  border-top: 1px solid var(--el-border-color-extra-light);
+  font-size: var(--oui-font-caption);
+  line-height: 1.5;
+}
+
+.traffic-legend-row:first-child {
+  border-top: 0;
+}
+
+.traffic-legend-head {
+  background: var(--el-fill-color-light);
+  color: var(--oui-text-3);
+  font-weight: 500;
+}
+
+.traffic-legend-name {
+  display: flex;
+  align-items: center;
+  gap: var(--oui-space-2);
   min-width: 0;
-  padding: 4px 0;
-}
-
-.traffic-legend-header {
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-body);
   font-weight: 600;
-  color: #000;
 }
 
-.traffic-legend-cell {
+.traffic-legend-head .traffic-legend-name {
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+  font-weight: 500;
+}
+
+.traffic-legend-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--oui-radius-full);
+}
+
+.traffic-legend-value {
+  min-width: 0;
   overflow: hidden;
+  color: var(--oui-text-1);
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
 }
 
-.traffic-rate {
-  display: inline-grid;
-  grid-template-columns: 6ch 6ch 4ch;
-  column-gap: 6px;
-  align-items: baseline;
-  font-family: 'Courier New', monospace;
-  font-variant-numeric: tabular-nums;
+.traffic-legend-pct {
+  margin-left: 6px;
+  color: var(--oui-text-3);
 }
 
-.traffic-rate-value {
-  text-align: right;
-}
-
-.traffic-rate-unit {
-  text-align: left;
-}
-
-.traffic-rate-pct {
-  text-align: right;
-}
-
-.traffic-bytes {
-  display: inline-grid;
-  grid-template-columns: 7ch 3ch;
-  column-gap: 6px;
-  align-items: baseline;
-  font-family: 'Courier New', monospace;
-  font-variant-numeric: tabular-nums;
-}
-
-.traffic-bytes-value {
-  text-align: right;
-}
-
-.traffic-bytes-unit {
-  text-align: left;
-}
-
-.traffic-legend-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 64px;
-  padding: 1px 8px;
-  border-radius: 4px;
-  color: #fff;
-  font-weight: 600;
-  line-height: 18px;
-}
-
-@media (max-width: 900px) {
+@media (max-width: 1024px) {
   .traffic-panes {
     grid-template-columns: 1fr;
   }
 }
 
-.subnet-item {
-  display: flex;
-  align-items: center;
-  padding: 12px 20px;
-  border-radius: 6px;
-  margin-bottom: 10px;
-  cursor: pointer;
-  transition: background-color 0.2s;
-  color: var(--el-text-color-primary);
-}
-
-.subnet-item:hover {
-  background-color: var(--el-fill-color-light);
+@media (max-width: 768px) {
+  .traffic-svg {
+    height: 200px;
+  }
 }
 
 .subnet-icon-svg {
   width: 20px;
   height: 20px;
-  margin-right: 12px;
-  flex-shrink: 0;
+  flex: none;
 }
 
-.subnet-header-icon {
-  width: 12px;
-  height: 12px;
-  background-color: var(--el-color-primary);
-  border-radius: 2px;
-  margin-right: 12px;
+.wan-icon-doc {
+  fill: var(--el-color-success-light-9);
+  stroke: var(--el-color-success);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
 }
 
-.subnet-header-empty {
-  width: 12px;
-  height: 12px;
-  border-radius: 2px;
-  margin-right: 12px;
+.wan-icon-doc-line {
+  fill: none;
+  stroke: var(--el-color-success);
+  stroke-width: 1.5;
 }
 
-.subnet-info {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.wan-icon-text {
+  fill: var(--el-color-success);
 }
 
-.subnet-info-lan {
-  flex: 1;
-  display: grid;
-  grid-template-columns: 0.5fr 2fr 1fr 1fr 1fr 1fr 1fr 1fr 0.5fr;
-  gap: 10px;
-  align-items: center;
-  width: 100%;
+.wan-icon-screen {
+  fill: var(--el-color-info-light-9);
+  stroke: var(--el-color-info);
+  stroke-width: 1.5;
 }
 
-.subnet-info-wan {
-  display: contents;
+.wan-icon-screen-inner {
+  fill: var(--el-text-color-primary);
 }
 
-.subnet-info-wan span {
+.wan-icon-tick {
+  fill: var(--el-bg-color);
+}
+
+.wan-arrow {
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-section);
   text-align: center;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.status-column {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-}
-
-.status-marquee {
-  position: relative;
-  overflow: hidden;
-  text-overflow: clip;
-  white-space: nowrap;
-}
-
-.status-marquee-text {
-  display: inline-block;
-  padding-left: 100%;
-  animation: status-marquee 6s linear infinite;
-}
-
-@keyframes status-marquee {
-  0% {
-    transform: translateX(0);
-  }
-  100% {
-    transform: translateX(-100%);
-  }
-}
-
-.subnet-ip {
-  font-family: 'Courier New', monospace;
-  font-size: 14px;
-}
-
-.subnet-arrow {
-  color: var(--el-text-color-secondary);
-  font-size: 18px;
-}
-
-.signal-icon-wrapper {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  height: 100%;
 }
 
 .signal-icon {
-  color: var(--el-color-success);
-  flex-shrink: 0;
+  flex: none;
 }
 
-.rsrp-level-4 { color: #22c55e; font-weight: 600; }
-.rsrp-level-3 { color: #84cc16; font-weight: 600; }
-.rsrp-level-2 { color: #eab308; font-weight: 600; }
-.rsrp-level-1 { color: #ef4444; font-weight: 600; }
-
-.empty-state {
-  text-align: center;
-  color: var(--el-text-color-secondary);
-  padding: 40px 20px;
-  font-size: 14px;
+.signal-bar {
+  fill: var(--el-fill-color-dark);
 }
 
-.add-button {
-  background-color: var(--el-color-primary);
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 14px;
-  transition: background-color 0.2s;
-}
-
-.add-button:hover {
-  background-color: var(--el-color-primary-light-3);
-}
-
-.status-text {
-  font-weight: 500;
-  font-size: 14px;
-}
-
-.status-text.status-connected {
-  color: var(--el-color-success);
-  animation: blink 1s infinite linear;
-  animation-delay: 0s;
-}
-
-.status-text.status-disconnected {
-  color: var(--el-color-danger);
-  animation: blink 1s infinite linear;
-  animation-delay: 0.25s;
-}
-
-.status-text.status-dialing {
-  color: var(--el-color-warning);
-  animation: blink 1s infinite linear;
-  animation-delay: 0.50s;
-}
-
-.status-text.status-nosim {
-  color: var(--el-color-danger);
-  animation: blink 1s infinite linear;
-  animation-delay: 0.75s;
-}
-
-@keyframes blink {
-  0% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 1;
-  }
-  50.1% {
-    opacity: 0.3;
-  }
-  100% {
-    opacity: 0.3;
-  }
+.signal-bar.is-active {
+  fill: var(--el-color-success);
 }
 
 .loading-overlay {
@@ -2251,24 +2115,24 @@ export default {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 200px;
-  padding: 60px 0;
-  color: var(--el-text-color-secondary);
+  min-height: 160px;
+  padding: var(--oui-space-6) 0;
+  color: var(--oui-text-3);
 }
 
 .loading-spinner {
   display: inline-block;
-  width: 36px;
-  height: 36px;
-  border: 3px solid var(--el-border-color);
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--el-border-color);
   border-top-color: var(--el-color-primary);
-  border-radius: 50%;
+  border-radius: var(--oui-radius-full);
   animation: spin 0.8s linear infinite;
 }
 
 .loading-text {
-  margin-top: 16px;
-  font-size: 14px;
+  margin-top: var(--oui-space-3);
+  font-size: var(--oui-font-caption);
 }
 
 @keyframes spin {

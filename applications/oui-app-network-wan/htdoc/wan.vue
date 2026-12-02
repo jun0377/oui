@@ -1,21 +1,19 @@
 <template>
-  <div class="wan-page">
-    <el-card class="wan-panel">
-      <div class="wan-panel-body">
-        <div class="wan-layout wired-config-section is-equal-height">
-          <div class="wan-hero">
-            <div class="wan-metric-title">{{ settings.alias || 'WAN' }}</div>
-            <div class="wan-metric-subtitle">{{ settings.interface || '-' }}</div>
-          </div>
-          <div class="left-column">
-            <el-card class="config-card">
-          <template #header>
-            <div class="card-header">
-              <span class="wan-card-title">{{ $t('Basic Settings') }}</span>
-              <!-- <el-tag type="info">{{ $t('配置') }}</el-tag> -->
-            </div>
-          </template>
-          <el-form :model="settings" label-width="120px" class="config-form" label-align="left" label-position="left">
+  <div class="oui-page">
+    <div class="oui-page-header">
+      <div class="oui-page-heading">
+        <h1 class="oui-page-title">广域网设置</h1>
+        <div class="oui-page-desc">配置 {{ settings.alias || 'WAN' }}（{{ settings.interface || '-' }}）的协议与链路参数</div>
+      </div>
+    </div>
+
+    <div class="wan-grid">
+      <section class="oui-section">
+        <div class="oui-section-header">
+          <span class="oui-section-title">{{ $t('Basic Settings') }}</span>
+        </div>
+        <div class="oui-section-body">
+          <el-form :model="settings" class="config-form" label-align="left" label-position="left">
             <el-form-item :label="$t('Label')">
               <el-input v-model="settings.alias" readonly disabled/>
             </el-form-item>
@@ -23,7 +21,7 @@
               <el-input v-model="settings.interface" readonly disabled/>
             </el-form-item>
             <el-form-item label="协议">
-              <el-select v-model="settings.proto" class="wan-full-width">
+              <el-select v-model="settings.proto">
                 <el-option label="DHCP" value="DHCP"/>
                 <el-option label="静态IP" value="STATIC"/>
               </el-select>
@@ -48,60 +46,57 @@
               />
             </el-form-item>
           </el-form>
-          <div class="action-buttons">
-            <el-button @click="saveConfig" type="primary" size="large">
-              {{ $t('保存 & 应用') }}
-            </el-button>
-            <el-button @click="goBack" native-type="button" type="info" size="large">
+
+          <div class="oui-actionbar">
+            <el-button @click="goBack" native-type="button">
               {{ $t('Back') }}
             </el-button>
+            <el-button @click="saveConfig" type="primary">
+              {{ $t('保存 & 应用') }}
+            </el-button>
           </div>
-        </el-card>
-      </div>
+        </div>
+      </section>
 
-      <div class="right-column">
-        <el-card class="config-card compact-card">
-          <template #header>
-            <div class="card-header">
-              <span class="wan-card-title">实时状态</span>
-              <!-- <el-tag type="info">{{ $t('实时') }}</el-tag> -->
+      <section class="oui-section">
+        <div class="oui-section-header">
+          <span class="oui-section-title">实时状态</span>
+          <span class="oui-muted">每 3 秒刷新</span>
+        </div>
+        <div class="oui-section-body">
+          <div class="wan-status-list">
+            <div class="wan-status-row">
+              <span class="wan-status-label">状态</span>
+              <span class="oui-status" :class="statusStateClass">{{ status.interface.status }}</span>
             </div>
-          </template>
-          <div class="status-info">
-            <div class="status-item">
-              <span class="status-label">状态:</span>
-              <span class="status-value">{{ status.interface.status }}</span>
+            <div class="wan-status-row">
+              <span class="wan-status-label">IP</span>
+              <span class="wan-status-value oui-mono">{{ status.interface.ip }}</span>
             </div>
-            <div class="status-item">
-              <span class="status-label">IP:</span>
-              <span class="status-value">{{ status.interface.ip }}</span>
+            <div class="wan-status-row">
+              <span class="wan-status-label">掩码</span>
+              <span class="wan-status-value oui-mono">{{ status.interface.mask }}</span>
             </div>
-            <div class="status-item">
-              <span class="status-label">掩码:</span>
-              <span class="status-value">{{ status.interface.mask }}</span>
+            <div class="wan-status-row">
+              <span class="wan-status-label">网关</span>
+              <span class="wan-status-value oui-mono">{{ status.interface.gateway }}</span>
             </div>
-            <div class="status-item">
-              <span class="status-label">网关:</span>
-              <span class="status-value">{{ status.interface.gateway }}</span>
+            <div class="wan-status-row">
+              <span class="wan-status-label">MAC</span>
+              <span class="wan-status-value oui-mono">{{ status.interface.mac }}</span>
             </div>
-            <div class="status-item">
-              <span class="status-label">MAC:</span>
-              <span class="status-value">{{ status.interface.mac }}</span>
+            <div class="wan-status-row">
+              <span class="wan-status-label">接收流量</span>
+              <span class="wan-status-value">{{ formatBytes(status.interface.rxBytes) }}</span>
             </div>
-            <div class="status-item">
-              <span class="status-label">接收流量:</span>
-              <span class="status-value">{{ formatBytes(status.interface.rxBytes) }}</span>
-            </div>
-            <div class="status-item">
-              <span class="status-label">发送流量:</span>
-              <span class="status-value">{{ formatBytes(status.interface.txBytes) }}</span>
+            <div class="wan-status-row">
+              <span class="wan-status-label">发送流量</span>
+              <span class="wan-status-value">{{ formatBytes(status.interface.txBytes) }}</span>
             </div>
           </div>
-        </el-card>
-      </div>
+        </div>
+      </section>
     </div>
-      </div>
-    </el-card>
   </div>
 </template>
 
@@ -142,18 +137,40 @@ export default {
       },
       wanStateActive: false,
       wanStateTimerId: null,
-      wanStateInFlight: false
+      wanStateInFlight: false,
+      unsavedBaseline: '',
+      unsavedReady: false
+    }
+  },
+  computed: {
+    statusStateClass() {
+      const value = String(this.status.interface.status || '').trim().toLowerCase()
+      if (!value || value === '-')
+        return ''
+      if (value === '正常' || value === 'up' || value === 'online' || value === 'connected')
+        return 'is-success'
+      return 'is-warning'
     }
   },
   watch: {
     wanData: {
       handler(newVal) {
         this.applyWanData(newVal)
-        this.fetchWanProto()
+        if (!this.$oui.unsaved.dirty) {
+          this.fetchWanProto().finally(() => {
+            this.$nextTick(() => this.resetUnsavedBaseline())
+          })
+        }
         if (this.wanStateActive)
           this.startWanStatePolling()
       },
       immediate: true
+    },
+    settings: {
+      deep: true,
+      handler() {
+        this.syncUnsaved()
+      }
     }
   },
   activated() {
@@ -240,21 +257,43 @@ export default {
         }
       }
 
-      this.settings.alias = alias
-      this.settings.name = uci.name || '-'
-      this.settings.interface = data.settings && data.settings.interface ? data.settings.interface : (uci.device || '-')
-      this.settings.enable = typeof data.settings?.enable === 'boolean'
-        ? data.settings.enable
-        : !(String(uci.auto || '1') === '0')
-      this.settings.proto = proto === 'static' ? 'STATIC' : 'DHCP'
-      this.settings.ipaddr = uci.ipaddr || (proto === 'static' ? (iface.ip || '') : '')
-      this.settings.netmask = uci.netmask || (proto === 'static' ? (iface.mask || '') : '')
-      this.settings.gateway = uci.gateway || (proto === 'static' ? (iface.gateway || '') : '')
+      // 用户正在编辑时不要用轮询数据覆盖表单
+      if (!this.$oui.unsaved.dirty) {
+        this.settings.alias = alias
+        this.settings.name = uci.name || '-'
+        this.settings.interface = data.settings && data.settings.interface ? data.settings.interface : (uci.device || '-')
+        this.settings.enable = typeof data.settings?.enable === 'boolean'
+          ? data.settings.enable
+          : !(String(uci.auto || '1') === '0')
+        this.settings.proto = proto === 'static' ? 'STATIC' : 'DHCP'
+        this.settings.ipaddr = uci.ipaddr || (proto === 'static' ? (iface.ip || '') : '')
+        this.settings.netmask = uci.netmask || (proto === 'static' ? (iface.mask || '') : '')
+        this.settings.gateway = uci.gateway || (proto === 'static' ? (iface.gateway || '') : '')
+      }
+    },
+    getSettingsSnapshot() {
+      return JSON.stringify(this.settings)
+    },
+    resetUnsavedBaseline() {
+      this.unsavedBaseline = this.getSettingsSnapshot()
+      this.unsavedReady = true
+      this.$oui.setUnsaved(false)
+    },
+    syncUnsaved() {
+      if (!this.unsavedReady)
+        return
+      this.$oui.setUnsaved(this.getSettingsSnapshot() !== this.unsavedBaseline)
     },
     handleEnableChange(enabled) {
       this.settings.enable = enabled
     },
-    goBack() {
+    async goBack() {
+      const canLeave = await this.$oui.confirmUnsaved()
+
+      if (!canLeave)
+        return
+
+      this.resetUnsavedBaseline()
       this.$emit('go-back', { refresh: true })
     },
     fetchWanState() {
@@ -404,9 +443,10 @@ export default {
             data = null
           }
         }
-        if (data && data.code === 0)
+        if (data && data.code === 0) {
+          this.resetUnsavedBaseline()
           this.$message.success(this.$t('保存成功'))
-        else
+        } else
           this.$message.error(data && data.msg ? data.msg : '保存失败')
       }).catch(() => {
         this.$message.error('保存失败')
@@ -417,212 +457,85 @@ export default {
 </script>
 
 <style scoped>
-.wan-page {
-  max-width: 1600px;
-  margin: 0 auto;
-  padding: 16px;
-
-  /* 本地设计 token: 圆角/间距/字号/边框统一取值, 避免逐处硬编码 */
-  --wan-radius: 8px;
-  --wan-gap: 12px;
-  --wan-font-title: 16px;
-  --wan-font-base: 14px;
-  --wan-font-label: 13px;
-  --wan-border: 1px solid var(--el-border-color-lighter);
-}
-
-/* 页面容器: 仅作承载, 不设圆角/边框/阴影 */
-.wan-panel {
-  width: 100%;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-:deep(.wan-panel .el-card__body) {
-  padding: 0;
-}
-
-.wan-panel-body {
-  padding: 0;
-}
-
-/* 网口标题条: 标题与网口名同行, 靠下边框分隔, 不做渐变/彩边/投影 */
-.wan-hero {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin-bottom: var(--wan-gap);
-  padding: 0 4px 10px;
-  border-bottom: var(--wan-border);
-}
-
-.wan-metric-title {
-  font-size: var(--wan-font-title);
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-  line-height: 1.2;
-}
-
-.wan-metric-subtitle {
-  font-size: var(--wan-font-label);
-  color: var(--el-text-color-secondary);
-  word-break: break-word;
-}
-
-.wan-layout {
+.wan-grid {
   display: grid;
-  gap: var(--wan-gap);
+  grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.8fr);
+  gap: var(--oui-space-4);
   align-items: start;
 }
 
-.wan-layout.is-equal-height {
-  align-items: stretch;
+.config-form :deep(.el-input),
+.config-form :deep(.el-select) {
+  width: 100%;
+  max-width: 360px;
 }
 
-.wan-layout.is-equal-height .left-column,
-.wan-layout.is-equal-height .right-column {
-  height: 100%;
+.config-form :deep(.el-form-item__label) {
+  flex: 0 0 120px;
+  width: 120px;
+  justify-content: flex-start;
+  padding-right: var(--oui-space-3);
 }
 
-.wan-layout.is-equal-height .left-column .config-card,
-.wan-layout.is-equal-height .right-column .config-card {
-  height: 100%;
-}
-
-.wired-config-section {
-  grid-template-columns: minmax(360px, 520px) minmax(360px, 520px);
-  justify-content: start;
-}
-
-.left-column,
-.right-column {
+.wan-status-list {
   display: flex;
   flex-direction: column;
+  gap: var(--oui-space-2);
 }
 
-/* 卡片: 一层浅边框 + 纯色底, 不使用渐变/投影/彩色装饰条 */
-.config-card {
-  width: 100%;
-  border: var(--wan-border);
-  border-radius: var(--wan-radius);
-  background: var(--el-bg-color);
-}
-
-:deep(.config-card .el-card__header) {
-  padding: 12px 16px 0;
-  border-bottom: 0;
-}
-
-:deep(.config-card .el-card__body) {
-  padding: 10px 16px 16px;
-}
-
-:deep(.compact-card .el-card__header) {
-  padding: 12px 14px 0;
-}
-
-:deep(.compact-card .el-card__body) {
-  padding: 8px 14px 14px;
-}
-
-.card-header {
+.wan-status-row {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-
-.wan-card-title {
-  font-size: var(--wan-font-base);
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-.config-form {
-  padding: 10px 0;
-}
-
-:deep(.config-form .el-form-item) {
-  margin-bottom: 14px;
-}
-
-:deep(.config-form .el-form-item:last-child) {
-  margin-bottom: 0;
-}
-
-:deep(.config-form .el-form-item__label) {
-  line-height: 32px;
-  padding-bottom: 0;
-}
-
-:deep(.config-form .el-form-item__content) {
-  min-height: 32px;
-  align-items: center;
-}
-
-.status-info {
-  padding: 10px 0;
-}
-
-.status-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-}
-
-.status-item:last-child {
-  border-bottom: none;
-}
-
-.status-label {
-  flex: 0 0 auto;
-  font-size: var(--wan-font-label);
-  font-weight: 400;
-  color: var(--el-text-color-regular);
-}
-
-.status-value {
+  gap: var(--oui-space-3);
   min-width: 0;
-  flex: 1 1 auto;
+  font-size: var(--oui-font-body);
+}
+
+.wan-status-label {
+  flex: none;
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-body);
+}
+
+.wan-status-value {
+  min-width: 0;
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-body);
   text-align: right;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
   overflow-wrap: anywhere;
-  word-break: break-word;
 }
 
-.wan-full-width {
-  width: 100%;
-}
-
-.action-buttons {
-  display: flex;
-  justify-content: center;
-  gap: 12px;
-}
-
-:deep(.wan-enable-switch.el-switch:not(.is-checked) .el-switch__inner .is-text),
 :deep(.wan-enable-switch:not(.is-checked) .el-switch__inner .is-text) {
   color: var(--el-color-danger);
 }
 
-@media (max-width: 768px) {
-  .wired-config-section {
+@media (max-width: 1024px) {
+  .wan-grid {
     grid-template-columns: 1fr;
   }
+}
 
-  .action-buttons {
+@media (max-width: 768px) {
+  .config-form :deep(.el-form-item) {
     flex-direction: column;
-    align-items: center;
+    align-items: flex-start;
   }
 
-  .action-buttons .el-button {
-    width: 200px;
+  .config-form :deep(.el-form-item__label) {
+    flex: none;
+    width: auto;
+    padding: 0 0 var(--oui-space-1);
+    line-height: 1.5;
+  }
+
+  .config-form :deep(.el-form-item__content) {
+    width: 100%;
+  }
+
+  .config-form :deep(.el-input),
+  .config-form :deep(.el-select) {
+    max-width: none;
   }
 }
 </style>

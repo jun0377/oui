@@ -12,6 +12,7 @@ import timers from './timers'
 import i18n from './i18n'
 import oui from './oui'
 import ElementPlus from './element-plus'
+import './styles/oui-theme.css'
 
 const app = createApp(App)
 

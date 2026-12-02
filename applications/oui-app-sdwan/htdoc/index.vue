@@ -1,83 +1,70 @@
 <template>
-  <div class="sdwan-page">
-    <el-card class="sdwan-panel">
-      <div class="sdwan-panel-body">
+  <div class="oui-page">
+    <div class="oui-page-header">
+      <div class="oui-page-heading">
+        <h1 class="oui-page-title">中继组网</h1>
+        <div class="oui-page-desc">查看中继服务器配置、连接状态与流量统计</div>
+      </div>
+    </div>
 
-        <div class="sdwan-dashboard-grid">
-          <div class="sdwan-section-card sdwan-settings-card">
-            <div class="sdwan-metric-head">
-              <!-- <div>
-                <div class="sdwan-section-title">{{ $t('设置') }}</div>
-                <div class="sdwan-section-subtitle">{{ $t('以下配置项当前仅展示系统或服务器下发的参数') }}</div>
-              </div> -->
-              <el-tag type="info">{{ $t('设置') }}</el-tag>
-            </div>
+    <div class="sdwan-grid">
+      <section class="oui-section">
+        <div class="oui-section-header">
+          <span class="oui-section-title">{{ $t('设置') }}</span>
+        </div>
+        <div class="oui-section-body">
+          <el-form class="sdwan-settings-form" label-position="top">
+            <el-form-item :label="$t('中继服务器')">
+              <el-tooltip :content="$t('暂不开放,和服务器IP相同')" placement="top">
+                <el-input :placeholder="$t('中继服务器IP')" v-model="settings.remote_ip" disabled />
+              </el-tooltip>
+            </el-form-item>
 
-            <el-form class="sdwan-settings-form" label-width="120px" label-position="top">
-              <el-form-item :label="$t('中继服务器')">
-                <el-tooltip :content="$t('暂不开放,和服务器IP相同')" placement="top">
-                  <el-input :placeholder="$t('中继服务器IP')" v-model="settings.remote_ip" disabled />
-                </el-tooltip>
-              </el-form-item>
+            <el-form-item :label="$t('中继服务器端口')">
+              <el-tooltip :content="$t('暂不支持手动设置,后续版本完善')" placement="top">
+                <el-input :placeholder="$t('中继节点端口')" v-model="settings.remote_port" disabled></el-input>
+              </el-tooltip>
+            </el-form-item>
+          </el-form>
 
-              <el-form-item :label="$t('中继服务器端口')">
-                <el-tooltip :content="$t('暂不支持手动设置,后续版本完善')" placement="top">
-                  <el-input :placeholder="$t('中继节点端口')" v-model="settings.remote_port" disabled></el-input>
-                </el-tooltip>
-              </el-form-item>
-
-            </el-form>
-
-            <div class="sdwan-settings-actions">
-              <el-button type="primary" class="sdwan-action-button">
-                {{ $t('保存 & 应用') }}
-              </el-button>
-              <el-button class="sdwan-action-button">
-                {{ $t('恢复默认') }}
-              </el-button>
-            </div>
-          </div>
-
-          <div class="sdwan-status-grid">
-            <div class="sdwan-metric-card sdwan-metric-card-primary is-accent-blue">
-              <div class="sdwan-metric-head">
-                <div class="sdwan-metric-title">{{ $t('组网状态') }}</div>
-                <el-tag type="info">{{ $t('状态') }}</el-tag>
-              </div>
-              <div class="sdwan-metric-value">{{ status.connected || '--' }}</div>
-              <!-- <div class="sdwan-metric-subtitle">{{ $t('用于展示当前 OpenVPN 中继连接状态') }}</div> -->
-            </div>
-
-            <div class="sdwan-metric-card sdwan-metric-card-primary is-accent-cyan">
-              <div class="sdwan-metric-head">
-                <div class="sdwan-metric-title">{{ $t('RTT') }}</div>
-                <el-tag type="info">ms</el-tag>
-              </div>
-              <div class="sdwan-metric-value">{{ status.rtt }}</div>
-              <div class="sdwan-metric-subtitle">组网延时</div>
-            </div>
-
-            <div class="sdwan-metric-card sdwan-metric-card-primary is-accent-amber">
-              <div class="sdwan-metric-head">
-                <div class="sdwan-metric-title">{{ $t('上行流量') }}</div>
-                <el-tag type="info">MB</el-tag>
-              </div>
-              <div class="sdwan-metric-value">{{ status.tx_MB }}</div>
-              <div class="sdwan-metric-subtitle">{{ $t('统计当前连接期间累计发送的数据量') }}</div>
-            </div>
-
-            <div class="sdwan-metric-card sdwan-metric-card-primary is-accent-green">
-              <div class="sdwan-metric-head">
-                <div class="sdwan-metric-title">{{ $t('下行流量') }}</div>
-                <el-tag type="info">MB</el-tag>
-              </div>
-              <div class="sdwan-metric-value">{{ status.rx_MB }}</div>
-              <div class="sdwan-metric-subtitle">{{ $t('统计当前连接期间累计接收的数据量') }}</div>
-            </div>
+          <div class="oui-actionbar">
+            <el-button>
+              {{ $t('恢复默认') }}
+            </el-button>
+            <el-button type="primary">
+              {{ $t('保存 & 应用') }}
+            </el-button>
           </div>
         </div>
-      </div>
-    </el-card>
+      </section>
+
+      <section class="oui-section">
+        <div class="oui-section-header">
+          <span class="oui-section-title">连接状态</span>
+        </div>
+        <div class="oui-section-body sdwan-status-grid">
+          <div class="oui-metric">
+            <div class="oui-metric-label">{{ $t('组网状态') }}</div>
+            <div class="oui-metric-value">{{ status.connected || '--' }}</div>
+          </div>
+
+          <div class="oui-metric">
+            <div class="oui-metric-label">{{ $t('RTT') }} (ms)</div>
+            <div class="oui-metric-value">{{ status.rtt }}</div>
+          </div>
+
+          <div class="oui-metric">
+            <div class="oui-metric-label">{{ $t('上行流量') }} (MB)</div>
+            <div class="oui-metric-value">{{ status.tx_MB }}</div>
+          </div>
+
+          <div class="oui-metric">
+            <div class="oui-metric-label">{{ $t('下行流量') }} (MB)</div>
+            <div class="oui-metric-value">{{ status.rx_MB }}</div>
+          </div>
+        </div>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -198,295 +185,29 @@ export default {
 
 </script>
 
-<style>
-.sdwan-page {
-  width: 100%;
-}
-
-.sdwan-panel {
-  width: 100%;
-  border-radius: 12px;
-  border: 0;
-  box-shadow: none;
-}
-
-.sdwan-panel-body {
-  padding: 6px 4px;
-}
-
-.sdwan-dashboard-grid {
+<style scoped>
+.sdwan-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  align-items: stretch;
-  margin-top: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--oui-space-4);
+  align-items: start;
 }
 
 .sdwan-status-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  align-content: stretch;
-}
-
-.sdwan-hero-card,
-.sdwan-metric-card,
-.sdwan-section-card {
-  display: flex;
-  flex-direction: column;
-  padding: 18px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 16px;
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
-}
-
-.sdwan-hero-card,
-.sdwan-metric-card {
-  position: relative;
-  overflow: hidden;
-}
-
-.sdwan-hero-card::before,
-.sdwan-metric-card::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4px;
-  border-radius: 16px 0 0 16px;
-}
-
-.sdwan-hero-card::before {
-  background: #8b5cf6;
-}
-
-.sdwan-hero-card {
-  background: linear-gradient(135deg, #f5f3ff 0%, #ffffff 100%);
-  border-color: rgba(139, 92, 246, 0.28);
-  box-shadow: 0 14px 30px rgba(139, 92, 246, 0.12);
-}
-
-.sdwan-metric-card-primary {
-  min-height: 180px;
-}
-
-.sdwan-settings-card {
-  min-width: 0;
-}
-
-.sdwan-metric-card.is-accent-blue::before {
-  background: #3b82f6;
-}
-
-.sdwan-metric-card.is-accent-cyan::before {
-  background: #06b6d4;
-}
-
-.sdwan-metric-card.is-accent-amber::before {
-  background: #f59e0b;
-}
-
-.sdwan-metric-card.is-accent-green::before {
-  background: #22c55e;
-}
-
-.sdwan-metric-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.sdwan-panel-title,
-.sdwan-section-title,
-.sdwan-metric-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-.sdwan-panel-subtitle,
-.sdwan-section-subtitle,
-.sdwan-metric-subtitle,
-.sdwan-hero-subtitle {
-  margin-top: 4px;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
-}
-
-.sdwan-hero-value,
-.sdwan-metric-value {
-  margin: 14px 0 6px;
-  font-size: 28px;
-  font-weight: 700;
-  color: var(--el-text-color-primary);
-  line-height: 1.1;
-  word-break: break-word;
-}
-
-.sdwan-hero-value {
-  margin-top: 18px;
-  font-size: 36px;
-}
-
-.sdwan-hero-foot {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid rgba(139, 92, 246, 0.18);
-}
-
-.sdwan-hero-foot-item {
-  min-width: 0;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(139, 92, 246, 0.12);
-}
-
-.sdwan-hero-foot-label {
-  display: block;
-  font-size: 12px;
-  font-weight: 600;
-  color: #6d28d9;
-}
-
-.sdwan-hero-foot-value {
-  display: block;
-  margin-top: 6px;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--el-text-color-primary);
-  word-break: break-word;
-}
-
-.sdwan-settings-form {
-  display: grid;
-  gap: 6px 16px;
-  margin-top: 18px;
-}
-
-.sdwan-field-control {
-  display: grid;
-  gap: 10px;
-}
-
-.sdwan-field-mode {
-  width: fit-content;
-}
-
-.sdwan-settings-actions {
-  display: flex;
-  justify-content: center;
-  gap: 12px;
-  margin-top: 8px;
-  padding-top: 16px;
-  border-top: 1px solid rgba(148, 163, 184, 0.16);
-}
-
-.sdwan-action-button {
-  min-width: 120px;
-  border-radius: 12px;
-}
-
-.sdwan-settings-form :deep(.el-form-item) {
-  margin-bottom: 14px;
-}
-
-.sdwan-settings-form :deep(.el-form-item__label) {
-  padding-bottom: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-  line-height: 1.4;
-}
-
-.sdwan-settings-form :deep(.el-input__wrapper) {
-  border-radius: 12px;
-  box-shadow: none;
-  background: #f8fafc;
-}
-
-.sdwan-settings-form :deep(.el-input.is-disabled .el-input__wrapper) {
-  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
-  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.16);
-}
-
-.sdwan-settings-form :deep(.el-input__inner) {
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-.sdwan-settings-form :deep(.el-radio-group) {
-  display: inline-flex;
-  flex-wrap: wrap;
-}
-
-.sdwan-settings-form :deep(.el-radio-button__inner) {
-  border-radius: 10px;
-  font-weight: 600;
-}
-
-.el-tag {
-  transition: background-color 0.3s ease, color 0.3s ease;
-  font-weight: 600;
-}
-
-.el-tag--success {
-  background-color: #67c23a !important;
-  border-color: #67c23a !important;
-  color: #fff !important;
-}
-
-.el-tag--danger {
-  background-color: #f56c6c !important;
-  border-color: #f56c6c !important;
-  color: #fff !important;
-}
-
-.el-tag--warning {
-  background-color: #e6a23c !important;
-  border-color: #e6a23c !important;
-  color: #fff !important;
-}
-
-.el-tag--info {
-  background-color: #909399 !important;
-  border-color: #909399 !important;
-  color: #fff !important;
+  gap: var(--oui-space-5) var(--oui-space-4);
 }
 
 @media (max-width: 1024px) {
-  .sdwan-dashboard-grid {
+  .sdwan-grid {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 768px) {
-  .sdwan-metric-head,
-  .sdwan-hero-foot {
+  .sdwan-status-grid {
     grid-template-columns: 1fr;
-  }
-
-  .sdwan-metric-head {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .sdwan-status-grid,
-  .sdwan-settings-form {
-    grid-template-columns: 1fr;
-  }
-
-  .sdwan-settings-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .sdwan-metric-card-primary {
-    min-height: auto;
   }
 }
 </style>

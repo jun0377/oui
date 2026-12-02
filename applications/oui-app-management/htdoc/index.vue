@@ -1,135 +1,157 @@
 <template>
-  <div class="management-page">
-    <el-card class="management-panel">
-      <div class="management-panel-body">
-        <el-tabs v-model="activeTab" type="border-card" class="management-tabs">
+  <div class="oui-page">
+    <div class="oui-page-header">
+      <div class="oui-page-heading">
+        <h1 class="oui-page-title">{{ $t('管理平台') }}</h1>
+        <div class="oui-page-desc">管理平台连接状态、上报配置与运行日志</div>
+      </div>
+    </div>
 
-          <!-- Tab 1: 概览 -->
-          <el-tab-pane :label="$t('概览')" name="overview">
-            <div class="overview-grid">
-              <div class="mgmt-metric-card is-accent-blue">
-                <div class="mgmt-metric-head">
-                  <div class="mgmt-metric-title">{{ $t('平台地址') }}</div>
-                  <el-tag type="info">IP:Port</el-tag>
-                </div>
-                <div class="mgmt-metric-value">{{ overview.serverIP || '--' }}</div>
-                <div class="mgmt-metric-subtitle">
-                  <span>{{ $t('上报状态') }}:</span>
-                  <span class="report-state" :class="'report-state-' + reportStatusInfo.type">{{ reportStatusInfo.label }}</span>
+    <el-tabs v-model="activeTab" class="management-tabs">
+
+      <!-- Tab 1: 概览 -->
+      <el-tab-pane :label="$t('概览')" name="overview">
+        <div class="tab-stack">
+          <div class="overview-grid">
+            <section class="oui-section">
+              <div class="oui-section-header">
+                <span class="oui-section-title">{{ $t('平台地址') }}</span>
+              </div>
+              <div class="oui-section-body">
+                <div class="oui-metric">
+                  <div class="oui-metric-label">{{ $t('管理平台服务端地址') }}</div>
+                  <div class="oui-metric-value mgmt-address oui-mono">{{ overview.serverIP || '--' }}</div>
+                  <div class="oui-metric-meta">{{ $t('上报状态') }}: {{ reportStatusInfo.label }}</div>
                 </div>
               </div>
+            </section>
 
-              <div class="mgmt-metric-card is-accent-green">
-                <div class="mgmt-metric-head">
-                  <div class="mgmt-metric-title">{{ $t('连接状态') }}</div>
-                  <el-tag :type="overview.connected ? 'success' : 'danger'">
-                    {{ overview.connected ? $t('已连接') : $t('未连接') }}
-                  </el-tag>
-                </div>
-                <div class="mgmt-metric-value">{{ overview.connected ? $t('在线') : $t('离线') }}</div>
-                <div class="mgmt-metric-subtitle">{{ $t('延时') }}: {{ overview.latency ?? '--' }} ms</div>
+            <section class="oui-section">
+              <div class="oui-section-header">
+                <span class="oui-section-title">{{ $t('连接状态') }}</span>
               </div>
+              <div class="oui-section-body">
+                <div class="oui-metric">
+                  <div class="oui-metric-label">{{ $t('延时') }}</div>
+                  <div class="oui-metric-value">
+                    {{ overview.latency ?? '--' }}<span class="mgmt-unit"> ms</span>
+                  </div>
+                  <div class="oui-metric-meta">
+                    <span class="oui-status" :class="overview.connected ? 'is-success' : 'is-danger'">
+                      {{ overview.connected ? $t('已连接') : $t('未连接') }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <section class="oui-section">
+            <div class="oui-section-header">
+              <span class="oui-section-title">{{ $t('服务器公告') }}</span>
+              <span class="oui-muted">{{ announcements.length }}</span>
             </div>
-
-            <div class="announce-card">
-              <div class="mgmt-metric-head">
-                <div class="mgmt-metric-title">{{ $t('平台公告') }}</div>
-                <el-tag type="info">{{ announcements.length }}</el-tag>
-              </div>
+            <div class="oui-section-body">
               <ul v-if="announcements.length" class="announce-list">
                 <li v-for="item in announcements" :key="item.id" class="announce-item">
-                  <span class="announce-date">{{ item.time }}</span>
+                  <span class="announce-date oui-mono">{{ item.time }}</span>
                   <span class="announce-text">{{ item.content }}</span>
                 </li>
               </ul>
               <div v-else class="announce-empty">{{ $t('暂无公告') }}</div>
             </div>
-          </el-tab-pane>
+          </section>
+        </div>
+      </el-tab-pane>
 
-          <!-- Tab 2: 设置 -->
-          <el-tab-pane :label="$t('设置')" name="settings">
-            <div class="settings-content">
-              <el-form class="mgmt-settings-form" label-width="120px" label-position="top">
-                <div class="mgmt-form-row">
-                  <el-form-item :label="$t('管理平台IP')" class="mgmt-form-row-ip">
-                    <el-input
-                      v-model="settings.serverIP"
-                      :placeholder="$t('请输入管理平台IP地址')"
-                    />
-                  </el-form-item>
-
-                  <el-form-item :label="$t('端口')" class="mgmt-form-row-port">
-                    <el-input-number
-                      v-model="settings.serverPort"
-                      :min="1"
-                      :max="65535"
-                      :placeholder="$t('请输入端口号')"
-                      :controls="false"
-                      class="mgmt-full-width"
-                    />
-                  </el-form-item>
-                </div>
-
-                <el-form-item :label="$t('数据上报时间间隔(秒)')" class="mgmt-form-inline">
-                  <div class="mgmt-form-inline-body">
-                    <el-select
-                      v-model="settings.interval"
-                      :placeholder="$t('单位: 秒')"
-                      :disabled="!settings.reportEnabled"
-                      class="mgmt-full-width"
-                    >
-                      <el-option
-                        v-for="opt in intervalOptions"
-                        :key="opt"
-                        :label="opt + ' ' + $t('秒')"
-                        :value="opt"
-                      />
-                    </el-select>
-                    <el-tooltip
-                      :content="settings.reportEnabled ? $t('当前允许数据上报') : $t('当前禁止数据上报')"
-                      placement="top"
-                    >
-                      <el-button
-                        :type="settings.reportEnabled ? 'primary' : 'danger'"
-                        plain
-                        class="mgmt-report-toggle"
-                        @click="settings.reportEnabled = !settings.reportEnabled"
-                      >
-                        {{ settings.reportEnabled ? $t('禁止数据上报') : $t('允许数据上报') }}
-                      </el-button>
-                    </el-tooltip>
-                  </div>
+      <!-- Tab 2: 设置 -->
+      <el-tab-pane :label="$t('设置')" name="settings">
+        <section class="oui-section">
+          <div class="oui-section-header">
+            <span class="oui-section-title">{{ $t('设置') }}</span>
+          </div>
+          <div class="oui-section-body">
+            <el-form class="mgmt-settings-form" label-position="top">
+              <div class="mgmt-form-row">
+                <el-form-item :label="$t('管理平台IP')">
+                  <el-input
+                    v-model="settings.serverIP"
+                    :placeholder="$t('请输入管理平台IP地址')"
+                  />
                 </el-form-item>
-              </el-form>
-            </div>
 
-            <div class="mgmt-settings-actions">
-              <el-button type="primary" class="mgmt-action-button">{{ $t('保存 & 应用') }}</el-button>
-              <el-button class="mgmt-action-button">{{ $t('恢复默认') }}</el-button>
-            </div>
-          </el-tab-pane>
-
-          <!-- Tab 3: 详细日志 -->
-          <el-tab-pane :label="$t('详细日志')" name="logs">
-            <div class="logs-card">
-              <div class="mgmt-metric-head">
-                <div class="mgmt-metric-title">{{ $t('详细日志') }}</div>
-                <el-tag type="info">{{ logs.length }}</el-tag>
+                <el-form-item :label="$t('端口')">
+                  <el-input-number
+                    v-model="settings.serverPort"
+                    :min="1"
+                    :max="65535"
+                    :placeholder="$t('请输入端口号')"
+                    :controls="false"
+                    class="mgmt-full-width"
+                  />
+                </el-form-item>
               </div>
-              <ul v-if="logs.length" class="log-list">
-                <li v-for="item in logs" :key="item.id" class="log-item">
-                  <el-tag :type="getLogTagType(item.level)" size="small" class="log-level">{{ item.level }}</el-tag>
-                  <span class="log-time">{{ item.time }}</span>
-                  <span class="log-message">{{ item.message }}</span>
-                </li>
-              </ul>
-              <div v-else class="announce-empty">{{ $t('暂无日志') }}</div>
-            </div>
-          </el-tab-pane>
 
-        </el-tabs>
-      </div>
-    </el-card>
+              <el-form-item :label="$t('数据上报时间间隔(秒)')">
+                <div class="mgmt-form-inline-body">
+                  <el-select
+                    v-model="settings.interval"
+                    :placeholder="$t('单位: 秒')"
+                    :disabled="!settings.reportEnabled"
+                    class="mgmt-full-width"
+                  >
+                    <el-option
+                      v-for="opt in intervalOptions"
+                      :key="opt"
+                      :label="opt + ' ' + $t('秒')"
+                      :value="opt"
+                    />
+                  </el-select>
+                  <el-tooltip
+                    :content="settings.reportEnabled ? $t('当前允许数据上报') : $t('当前禁止数据上报')"
+                    placement="top"
+                  >
+                    <el-button
+                      :type="settings.reportEnabled ? 'primary' : 'danger'"
+                      plain
+                      @click="settings.reportEnabled = !settings.reportEnabled"
+                    >
+                      {{ settings.reportEnabled ? $t('禁止数据上报') : $t('允许数据上报') }}
+                    </el-button>
+                  </el-tooltip>
+                </div>
+              </el-form-item>
+            </el-form>
+
+            <div class="oui-actionbar">
+              <el-button>{{ $t('恢复默认') }}</el-button>
+              <el-button type="primary">{{ $t('保存 & 应用') }}</el-button>
+            </div>
+          </div>
+        </section>
+      </el-tab-pane>
+
+      <!-- Tab 3: 详细日志 -->
+      <el-tab-pane :label="$t('详细日志')" name="logs">
+        <section class="oui-section">
+          <div class="oui-section-header">
+            <span class="oui-section-title">{{ $t('详细日志') }}</span>
+            <span class="oui-muted">{{ logs.length }}</span>
+          </div>
+          <div class="oui-section-body">
+            <ul v-if="logs.length" class="log-list">
+              <li v-for="item in logs" :key="item.id" class="log-item">
+                <el-tag :type="getLogTagType(item.level)" size="small" class="log-level">{{ item.level }}</el-tag>
+                <span class="log-time oui-mono">{{ item.time }}</span>
+                <span class="log-message">{{ item.message }}</span>
+              </li>
+            </ul>
+            <div v-else class="announce-empty">{{ $t('暂无日志') }}</div>
+          </div>
+        </section>
+      </el-tab-pane>
+
+    </el-tabs>
   </div>
 </template>
 
@@ -194,200 +216,73 @@ export default {
 }
 </script>
 
-<style>
-.management-page {
-  width: 100%;
-}
-
-.management-panel {
-  width: 100%;
-  border-radius: 12px;
-  border: 0;
-  box-shadow: none;
-}
-
-.management-panel-body {
-  padding: 6px 4px;
-}
-
-.management-tabs {
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-.management-tabs :deep(.el-tabs__header) {
-  background-color: var(--el-fill-color-light);
-}
-
-.management-tabs :deep(.el-tabs__item) {
-  font-weight: 600;
-  font-size: 14px;
-}
-
-/* ---- 概览: 指标卡片网格 ---- */
+<style scoped>
 .overview-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  align-content: stretch;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--oui-space-4);
 }
 
-.mgmt-metric-card {
-  position: relative;
+.tab-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oui-space-4);
+}
+
+.mgmt-address {
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  padding: 18px;
-  min-height: 160px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 16px;
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
+  font-size: var(--oui-font-page-title);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.mgmt-metric-card::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4px;
-  border-radius: 16px 0 0 16px;
-  background: #cbd5e1;
+.mgmt-unit {
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-body);
+  font-weight: 400;
 }
 
-.mgmt-metric-card.is-accent-blue::before { background: #3b82f6; }
-.mgmt-metric-card.is-accent-green::before { background: #22c55e; }
-.mgmt-metric-card.is-accent-cyan::before { background: #06b6d4; }
-.mgmt-metric-card.is-accent-amber::before { background: #f59e0b; }
-.mgmt-metric-card.is-accent-violet::before { background: #8b5cf6; }
-
-.mgmt-metric-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.mgmt-metric-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-.mgmt-metric-value {
-  margin: 14px 0 6px;
-  font-size: 28px;
-  font-weight: 700;
-  color: var(--el-text-color-primary);
-  line-height: 1.1;
-  word-break: break-word;
-}
-
-.mgmt-metric-subtitle {
-  margin-top: 4px;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
-}
-
-.report-state {
-  margin-left: 4px;
-  font-weight: 600;
-}
-
-.report-state-normal {
-  color: var(--el-color-success);
-}
-
-.report-state-failed {
-  color: var(--el-color-danger);
-}
-
-.report-state-disabled {
-  color: var(--el-text-color-secondary);
-}
-
-/* ---- 服务器公告 ---- */
-.announce-card {
-  display: flex;
-  flex-direction: column;
-  padding: 18px;
-  margin-top: 16px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 16px;
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
-}
-
-.announce-list {
-  list-style: none;
-  margin: 12px 0 0;
+/* ---- 服务器公告 / 详细日志 ---- */
+.announce-list,
+.log-list {
+  margin: 0;
   padding: 0;
-}
-
-.announce-item {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 10px 0;
-  font-size: 13px;
-  color: var(--el-text-color-primary);
-  border-bottom: 1px solid var(--el-border-color-lighter);
-}
-
-.announce-item:last-child {
-  border-bottom: 0;
-}
-
-.announce-date {
-  flex-shrink: 0;
-  font-family: 'Courier New', monospace;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.announce-text {
-  line-height: 1.5;
-  word-break: break-word;
-}
-
-.announce-empty {
-  margin-top: 12px;
-  padding: 16px 0;
-  text-align: center;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
-}
-
-/* ---- 详细日志 ---- */
-.logs-card {
-  display: flex;
-  flex-direction: column;
-  padding: 18px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 16px;
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
-  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
+  list-style: none;
 }
 
 .log-list {
-  list-style: none;
-  margin: 12px 0 0;
-  padding: 0;
   max-height: 420px;
   overflow-y: auto;
 }
 
+.announce-item,
 .log-item {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 0;
-  font-size: 13px;
-  color: var(--el-text-color-primary);
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  align-items: baseline;
+  gap: var(--oui-space-3);
+  padding: var(--oui-space-2) 0;
+  border-bottom: 1px solid var(--el-border-color-extra-light);
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-body);
+  line-height: 1.5;
 }
 
+.announce-item:last-child,
 .log-item:last-child {
   border-bottom: 0;
+}
+
+.announce-date,
+.log-time {
+  flex-shrink: 0;
+  color: var(--oui-text-3);
+}
+
+.announce-text,
+.log-message {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .log-level {
@@ -397,141 +292,56 @@ export default {
   text-transform: uppercase;
 }
 
-.log-time {
-  flex-shrink: 0;
-  font-family: 'Courier New', monospace;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.log-message {
-  flex: 1;
-  line-height: 1.5;
-  word-break: break-word;
+.announce-empty {
+  padding: var(--oui-space-4) 0;
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-body);
+  text-align: center;
 }
 
 /* ---- 设置表单 ---- */
-.settings-content {
-  display: flex;
-  flex-direction: column;
-  max-width: 560px;
-}
-
 .mgmt-settings-form {
-  display: grid;
-  gap: 6px 16px;
-  margin-top: 18px;
+  max-width: 640px;
 }
 
 .mgmt-form-row {
   display: grid;
-  grid-template-columns: 1fr 200px;
-  gap: 16px;
-}
-
-.mgmt-settings-form :deep(.el-form-item) {
-  margin-bottom: 14px;
-}
-
-.mgmt-settings-form :deep(.el-form-item__label) {
-  padding-bottom: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-  line-height: 1.4;
-}
-
-/* 同行显示的 form-item: label 与输入框水平排列 */
-.mgmt-form-inline {
-  align-items: center;
-}
-
-.mgmt-form-inline :deep(.el-form-item__label) {
-  width: 120px;
-  padding-bottom: 0;
-  justify-content: flex-end;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  gap: var(--oui-space-4);
 }
 
 .mgmt-form-inline-body {
-  flex: 1;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--oui-space-3);
+  max-width: 640px;
 }
 
-.mgmt-form-inline-body .el-input-number,
 .mgmt-form-inline-body .el-select {
-  max-width: 200px;
-  flex: 1;
-}
-
-.mgmt-form-inline-body .mgmt-form-hint {
-  margin-top: 0;
-  white-space: nowrap;
-}
-
-.mgmt-report-toggle {
-  flex-shrink: 0;
-  border-radius: 12px;
-}
-
-.mgmt-settings-form :deep(.el-input__wrapper) {
-  border-radius: 12px;
-  background: #f8fafc;
-}
-
-.mgmt-settings-form :deep(.el-input-number) {
-  width: 100%;
+  flex: 0 1 200px;
 }
 
 .mgmt-full-width {
   width: 100%;
 }
 
-.mgmt-form-hint {
-  display: block;
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.mgmt-settings-actions {
-  display: flex;
-  justify-content: center;
-  gap: 12px;
-  margin-top: 8px;
-  padding-top: 16px;
-  border-top: 1px solid rgba(148, 163, 184, 0.16);
-}
-
-.mgmt-action-button {
-  min-width: 120px;
-  border-radius: 12px;
-}
-
 /* ---- 响应式 ---- */
-@media (max-width: 1024px) {
-  .overview-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 768px) {
-  .overview-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .mgmt-metric-card {
-    min-height: auto;
-  }
-
+  .overview-grid,
   .mgmt-form-row {
     grid-template-columns: 1fr;
   }
 
-  .mgmt-settings-actions {
-    flex-direction: column;
-    align-items: stretch;
+  .mgmt-form-inline-body {
+    flex-wrap: wrap;
+  }
+
+  .mgmt-form-inline-body .el-select {
+    flex: 1 1 100%;
+  }
+
+  .log-level {
+    width: auto;
   }
 }
 </style>

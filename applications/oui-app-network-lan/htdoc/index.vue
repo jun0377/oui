@@ -1,94 +1,107 @@
 <template>
-  <div class="lan-page">
-    <el-card class="lan-panel">
-      <template #header>
-        <div class="panel-header">
-          <span class="panel-title">局域网</span>
-        </div>
-      </template>
+  <div class="oui-page">
+    <div class="oui-page-header">
+      <div class="oui-page-heading">
+        <h1 class="oui-page-title">局域网</h1>
+        <div class="oui-page-desc">查看子网设备租约，配置 DHCP 地址池与 WiFi 接入参数</div>
+      </div>
+    </div>
 
-      <el-tabs v-model="activeTab" type="border-card" class="lan-tabs">
-        <!-- Tab 1: DHCP设置 -->
-        <el-tab-pane label="DHCP设置" name="dhcp" lazy>
-          <el-form ref="dhcpFormRef" :model="dhcpForm" :rules="dhcpRules" label-width="120px" label-align="left" label-position="left" class="config-form dhcp-form">
-            <el-form-item label="网关" prop="ipaddr">
-              <el-input v-model="dhcpForm.ipaddr" placeholder="例如 192.168.100.1" @input="validateDhcpField('ipaddr')" />
-            </el-form-item>
-            <el-form-item label="子网掩码" prop="netmask">
-              <el-input v-model="dhcpForm.netmask" placeholder="例如 255.255.255.0" @input="validateDhcpField('netmask')" />
-            </el-form-item>
-            <el-form-item label="地址池起始" prop="poolStart">
-              <el-input v-model="dhcpForm.poolStart" placeholder="例如 192.168.100.100" @input="validateDhcpField('poolStart')" />
-            </el-form-item>
-            <el-form-item label="地址池结束" prop="poolEnd">
-              <el-input v-model="dhcpForm.poolEnd" placeholder="例如 192.168.100.253" @input="validateDhcpField('poolEnd')" />
-            </el-form-item>
-          </el-form>
-
-          <div class="card-actions">
-            <el-button type="primary" size="large" :loading="dhcpSaving" @click="saveDhcp">保存 & 应用</el-button>
-            <el-button type="warning" size="large" :disabled="dhcpSaving" @click="resetDhcpDefaults">恢复默认</el-button>
-          </div>
-        </el-tab-pane>
-
-        <!-- Tab 2: WIFI设置 -->
-        <el-tab-pane label="WIFI设置" name="wifi" lazy>
-          <el-form :model="wifiForm" label-width="120px" label-align="left" label-position="left" class="config-form wifi-form">
-            <el-form-item label="SSID">
-              <el-input v-model="wifiForm.ssid" placeholder="请输入 SSID" maxlength="32" show-word-limit />
-            </el-form-item>
-            <el-form-item label="密码">
-              <el-input
-                v-model="wifiForm.password"
-                :type="wifiForm.passwordVisible ? 'text' : 'password'"
-                placeholder="请输入密码"
-                maxlength="63"
-                show-word-limit
+    <el-tabs v-model="activeTab" :before-leave="beforeTabLeave" class="lan-tabs">
+      <!-- Tab 1: 子网设备 -->
+      <el-tab-pane label="子网设备" name="devices">
+        <section class="oui-section lan-table-section">
+          <div class="oui-section-body oui-section-body-flush">
+            <div class="lan-table-scroll">
+              <el-table
+                v-loading="dhcpLeasesLoading"
+                :data="dhcpLeases"
+                max-height="420"
+                table-layout="fixed"
+                border
+                class="dhcp-lease-table"
               >
-                <template #append>
-                  <el-button link :disabled="wifiSaving" :aria-label="wifiForm.passwordVisible ? '隐藏' : '显示'" @click="togglePasswordVisibility">
-                    <el-icon :size="16">
-                      <View v-if="!wifiForm.passwordVisible" />
-                      <Hide v-else />
-                    </el-icon>
-                  </el-button>
-                </template>
-              </el-input>
-            </el-form-item>
-          </el-form>
-
-          <div class="card-actions">
-            <el-button type="primary" size="large" :loading="wifiSaving" @click="saveWifi">保存 & 应用</el-button>
-            <el-button type="warning" size="large" :disabled="wifiSaving" @click="resetWifiDefaults">恢复默认</el-button>
+                <el-table-column prop="hostname" label="设备名" show-overflow-tooltip />
+                <el-table-column prop="ipaddr" label="IP地址" show-overflow-tooltip />
+                <el-table-column label="MAC地址" show-overflow-tooltip>
+                  <template #default="{ row }">
+                    <span>{{ row && row.macaddr ? String(row.macaddr).toUpperCase() : '-' }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="租约剩余" show-overflow-tooltip>
+                  <template #default="{ row }">
+                    <span>{{ row && row.expire != null ? formatSecond(row.expire) : '-' }}</span>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
           </div>
-        </el-tab-pane>
+        </section>
+      </el-tab-pane>
 
-        <!-- Tab 3: 子网设备 -->
-        <el-tab-pane label="子网设备" name="devices">
-          <el-table
-            v-loading="dhcpLeasesLoading"
-            :data="dhcpLeases"
-            height="420"
-            table-layout="fixed"
-            border
-            class="dhcp-lease-table"
-          >
-            <el-table-column prop="hostname" label="设备名" show-overflow-tooltip />
-            <el-table-column prop="ipaddr" label="IP地址" show-overflow-tooltip />
-            <el-table-column label="MAC地址" show-overflow-tooltip>
-              <template #default="{ row }">
-                <span>{{ row && row.macaddr ? String(row.macaddr).toUpperCase() : '-' }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="租约剩余" show-overflow-tooltip>
-              <template #default="{ row }">
-                <span>{{ row && row.expire != null ? formatSecond(row.expire) : '-' }}</span>
-              </template>
-            </el-table-column>
-          </el-table>
-        </el-tab-pane>
-      </el-tabs>
-    </el-card>
+      <!-- Tab 2: DHCP设置 -->
+      <el-tab-pane label="DHCP设置" name="dhcp" lazy>
+        <section class="oui-section">
+          <div class="oui-section-body">
+            <el-form ref="dhcpFormRef" :model="dhcpForm" :rules="dhcpRules" label-align="left" label-position="left" class="config-form dhcp-form">
+              <el-form-item label="网关" prop="ipaddr">
+                <el-input v-model="dhcpForm.ipaddr" placeholder="例如 192.168.100.1" @input="validateDhcpField('ipaddr')" />
+              </el-form-item>
+              <el-form-item label="子网掩码" prop="netmask">
+                <el-input v-model="dhcpForm.netmask" placeholder="例如 255.255.255.0" @input="validateDhcpField('netmask')" />
+              </el-form-item>
+              <el-form-item label="地址池起始" prop="poolStart">
+                <el-input v-model="dhcpForm.poolStart" placeholder="例如 192.168.100.100" @input="validateDhcpField('poolStart')" />
+              </el-form-item>
+              <el-form-item label="地址池结束" prop="poolEnd">
+                <el-input v-model="dhcpForm.poolEnd" placeholder="例如 192.168.100.253" @input="validateDhcpField('poolEnd')" />
+              </el-form-item>
+            </el-form>
+
+            <div class="oui-actionbar">
+              <el-button :disabled="dhcpSaving" @click="resetDhcpDefaults">恢复默认</el-button>
+              <el-button type="primary" :loading="dhcpSaving" @click="saveDhcp">保存 & 应用</el-button>
+            </div>
+          </div>
+        </section>
+      </el-tab-pane>
+
+      <!-- Tab 3: WIFI设置 -->
+      <el-tab-pane label="WIFI设置" name="wifi" lazy>
+        <section class="oui-section">
+          <div class="oui-section-body">
+            <el-form :model="wifiForm" label-align="left" label-position="left" class="config-form wifi-form">
+              <el-form-item label="SSID">
+                <el-input v-model="wifiForm.ssid" placeholder="请输入 SSID" maxlength="32" show-word-limit />
+              </el-form-item>
+              <el-form-item label="密码">
+                <el-input
+                  v-model="wifiForm.password"
+                  :type="wifiForm.passwordVisible ? 'text' : 'password'"
+                  placeholder="请输入密码"
+                  maxlength="63"
+                  show-word-limit
+                >
+                  <template #append>
+                    <el-button link :disabled="wifiSaving" :aria-label="wifiForm.passwordVisible ? '隐藏' : '显示'" @click="togglePasswordVisibility">
+                      <el-icon :size="16">
+                        <View v-if="!wifiForm.passwordVisible" />
+                        <Hide v-else />
+                      </el-icon>
+                    </el-button>
+                  </template>
+                </el-input>
+              </el-form-item>
+            </el-form>
+
+            <div class="oui-actionbar">
+              <el-button :disabled="wifiSaving" @click="resetWifiDefaults">恢复默认</el-button>
+              <el-button type="primary" :loading="wifiSaving" @click="saveWifi">保存 & 应用</el-button>
+            </div>
+          </div>
+        </section>
+      </el-tab-pane>
+    </el-tabs>
   </div>
 </template>
 
@@ -97,7 +110,9 @@ export default {
   name: 'lan-settings',
   data() {
     return {
-      activeTab: 'dhcp',
+      activeTab: 'devices',
+      unsavedBaseline: '',
+      unsavedReady: false,
       dhcpForm: {
         ipaddr: '',
         netmask: '',
@@ -134,15 +149,55 @@ export default {
       }
     }
   },
+  watch: {
+    dhcpForm: {
+      deep: true,
+      handler() {
+        this.syncUnsaved()
+      }
+    },
+    wifiForm: {
+      deep: true,
+      handler() {
+        this.syncUnsaved()
+      }
+    }
+  },
   created() {
-    this.reloadDhcp()
-    this.reloadWifi()
+    Promise.allSettled([this.reloadDhcp(), this.reloadWifi()]).then(() => {
+      this.$nextTick(() => this.resetUnsavedBaseline())
+    })
     this.startDhcpLeasesPolling()
   },
   beforeUnmount() {
     this.stopDhcpLeasesPolling()
   },
   methods: {
+    getFormSnapshot() {
+      return JSON.stringify({
+        dhcp: this.dhcpForm,
+        wifi: {
+          ssid: this.wifiForm.ssid,
+          password: this.wifiForm.password
+        }
+      })
+    },
+    resetUnsavedBaseline() {
+      this.unsavedBaseline = this.getFormSnapshot()
+      this.unsavedReady = true
+      this.$oui.setUnsaved(false)
+    },
+    syncUnsaved() {
+      if (!this.unsavedReady)
+        return
+      this.$oui.setUnsaved(this.getFormSnapshot() !== this.unsavedBaseline)
+    },
+    async beforeTabLeave(activeName, oldActiveName) {
+      if (activeName === oldActiveName)
+        return true
+      // 页签切换不销毁表单, 仅提醒, 保留未保存状态
+      return await this.$oui.confirmUnsaved(true)
+    },
     formatSecond(second) {
       if (typeof second === 'string') return second
       const s = Number(second)
@@ -358,6 +413,7 @@ export default {
         if (r === 0 || r === true) {
           this.$message.success('DHCP 配置已保存')
           await this.reloadDhcp()
+          this.resetUnsavedBaseline()
         } else {
           this.$message.error('DHCP 配置保存失败')
         }
@@ -420,6 +476,7 @@ export default {
         if (r1 && r2) {
           this.$message.success('WiFi 配置已保存')
           await this.reloadWifi()
+          this.resetUnsavedBaseline()
         } else {
           this.$message.error('WiFi 配置保存失败')
         }
@@ -440,69 +497,56 @@ export default {
 <i18n src="./locale.json"/>
 
 <style scoped>
-.lan-page {
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 18px;
+.lan-tabs :deep(.el-tabs__header) {
+  margin-bottom: var(--oui-space-4);
 }
 
-.lan-panel {
+.config-form :deep(.el-input),
+.config-form :deep(.el-select) {
   width: 100%;
-  border-radius: 12px;
-  border: 0;
-  box-shadow: none;
+  max-width: 360px;
 }
 
-.panel-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
+.config-form :deep(.el-form-item__label) {
+  flex: 0 0 120px;
+  width: 120px;
+  justify-content: flex-start;
+  padding-right: var(--oui-space-3);
 }
 
-.panel-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--el-text-color-primary);
-}
-
-/* ---- el-tabs 样式(与 management-tabs 统一) ---- */
-.lan-tabs {
-  border-radius: 12px;
+.lan-table-section {
   overflow: hidden;
 }
 
-.lan-tabs :deep(.el-tabs__header) {
-  background-color: var(--el-fill-color-light);
+.lan-table-scroll {
+  overflow-x: auto;
 }
 
-.lan-tabs :deep(.el-tabs__item) {
-  font-weight: 600;
-  font-size: 14px;
-}
-
-.config-form {
-  padding: 10px 0;
-}
-
-/* DHCP表单: IP输入框宽度固定, 避免过长 */
-.dhcp-form :deep(.el-input) {
-  width: 260px;
-}
-
-/* WiFi表单: 输入框宽度固定, 避免过长 */
-.wifi-form :deep(.el-input) {
-  width: 260px;
-}
-
-.dhcp-lease-table {
+.lan-table-scroll :deep(.dhcp-lease-table) {
   width: 100%;
+  min-width: 560px;
 }
 
-.card-actions {
-  margin-top: 12px;
-  display: flex;
-  justify-content: center;
-  gap: 15px;
+@media (max-width: 768px) {
+  .config-form :deep(.el-form-item) {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .config-form :deep(.el-form-item__label) {
+    flex: none;
+    width: auto;
+    padding: 0 0 var(--oui-space-1);
+    line-height: 1.5;
+  }
+
+  .config-form :deep(.el-form-item__content) {
+    width: 100%;
+  }
+
+  .config-form :deep(.el-input),
+  .config-form :deep(.el-select) {
+    max-width: none;
+  }
 }
 </style>

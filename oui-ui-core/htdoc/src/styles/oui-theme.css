@@ -1,0 +1,476 @@
+/* ==========================================================================
+   OUI Design System v2
+   统一全站视觉: 颜色、字号、间距、圆角与基础组件约定。
+   页面只消费 token/约定类, 不再各自定义一套样式。
+   ========================================================================== */
+
+:root {
+  /* 品牌色 */
+  --oui-brand: #6366f1;
+  --oui-brand-strong: #4f46e5;
+
+  /* 颜色 */
+  --oui-page-bg: var(--el-bg-color-page);
+  --oui-card-bg: var(--el-bg-color);
+  --oui-border-color: var(--el-border-color-lighter);
+  --oui-border: 1px solid var(--el-border-color-lighter);
+  --oui-border-strong: 1px solid var(--el-border-color);
+  --oui-text-1: var(--el-text-color-primary);
+  --oui-text-2: var(--el-text-color-regular);
+  --oui-text-3: var(--el-text-color-secondary);
+
+  /* 字号 */
+  --oui-font-page-title: 18px;
+  --oui-font-section: 14px;
+  --oui-font-body: 13px;
+  --oui-font-caption: 12px;
+  --oui-font-metric: 28px;
+  --oui-font-mono: 12px;
+
+  /* 间距 */
+  --oui-space-1: 4px;
+  --oui-space-2: 8px;
+  --oui-space-3: 12px;
+  --oui-space-4: 16px;
+  --oui-space-5: 24px;
+  --oui-space-6: 32px;
+
+  /* 圆角 */
+  --oui-radius-sm: 6px;
+  --oui-radius: 8px;
+  --oui-radius-card: 10px;
+  --oui-radius-full: 999px;
+
+  /* 布局 */
+  --oui-content-max: 1440px;
+  --oui-page-pad: 24px;
+  --oui-header-h: 56px;
+  --oui-aside-w: 224px;
+  --oui-aside-w-collapsed: 64px;
+  --oui-footer-h: 32px;
+
+  /* 浮层阴影: 仅弹层使用, 卡片一律无阴影 */
+  --oui-shadow-pop: 0 8px 24px rgba(15, 23, 42, 0.12);
+
+  /* Element Plus 主色 */
+  --el-color-primary: #6366f1;
+  --el-color-primary-light-3: #9294f5;
+  --el-color-primary-light-5: #b1b3f8;
+  --el-color-primary-light-7: #d0d1fb;
+  --el-color-primary-light-8: #e0e0fc;
+  --el-color-primary-light-9: #eff0fe;
+  --el-color-primary-dark-2: #4f52c1;
+}
+
+html.dark {
+  --el-color-primary: #6366f1;
+  --el-color-primary-light-3: #4547a9;
+  --el-color-primary-light-5: #323379;
+  --el-color-primary-light-7: #1e1f48;
+  --el-color-primary-light-8: #141430;
+  --el-color-primary-light-9: #16172e;
+  --el-color-primary-dark-2: #8285f4;
+  --oui-shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* --------------------------------------------------------------------------
+   页面骨架
+   -------------------------------------------------------------------------- */
+
+.oui-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oui-space-4);
+  width: 100%;
+  max-width: var(--oui-content-max);
+  margin: 0 auto;
+  min-width: 0;
+}
+
+.oui-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--oui-space-4);
+  flex-wrap: wrap;
+}
+
+.oui-page-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.oui-page-title {
+  margin: 0;
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-page-title);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.oui-page-desc {
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-body);
+  line-height: 1.5;
+}
+
+.oui-page-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--oui-space-2);
+  flex-wrap: wrap;
+}
+
+/* --------------------------------------------------------------------------
+   卡片 / 分区
+   -------------------------------------------------------------------------- */
+
+.oui-card,
+.oui-section {
+  border: var(--oui-border);
+  border-radius: var(--oui-radius-card);
+  background: var(--oui-card-bg);
+  box-shadow: none;
+}
+
+.oui-card-header,
+.oui-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oui-space-3);
+  min-height: 44px;
+  padding: var(--oui-space-3) var(--oui-space-4);
+  border-bottom: var(--oui-border);
+}
+
+.oui-card-title,
+.oui-section-title {
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-section);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.oui-card-body,
+.oui-section-body {
+  padding: var(--oui-space-4);
+}
+
+.oui-section-body-flush {
+  padding: 0;
+}
+
+/* --------------------------------------------------------------------------
+   指标 / 状态 / 文本
+   -------------------------------------------------------------------------- */
+
+.oui-metric {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oui-space-1);
+  min-width: 0;
+}
+
+.oui-metric-label {
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+  line-height: 1.5;
+}
+
+.oui-metric-value {
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-metric);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.oui-metric-meta {
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+  line-height: 1.5;
+}
+
+.oui-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oui-space-2);
+  color: var(--oui-text-2);
+  font-size: var(--oui-font-caption);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.oui-status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--el-color-info);
+  flex: none;
+}
+
+.oui-status.is-success::before {
+  background: var(--el-color-success);
+}
+
+.oui-status.is-warning::before {
+  background: var(--el-color-warning);
+}
+
+.oui-status.is-danger::before {
+  background: var(--el-color-danger);
+}
+
+.oui-status.is-primary::before {
+  background: var(--el-color-primary);
+}
+
+.oui-mono {
+  font-family: 'SFMono-Regular', 'Consolas', 'Monaco', 'Courier New', monospace;
+  font-size: var(--oui-font-mono);
+}
+
+.oui-muted {
+  color: var(--oui-text-3);
+}
+
+.oui-nowrap {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+   操作栏
+   -------------------------------------------------------------------------- */
+
+.oui-actionbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oui-space-2);
+  padding-top: var(--oui-space-4);
+  margin-top: var(--oui-space-4);
+  border-top: var(--oui-border);
+}
+
+.oui-actionbar-danger {
+  margin-right: auto;
+}
+
+/* --------------------------------------------------------------------------
+   Element Plus 基础组件约定
+   -------------------------------------------------------------------------- */
+
+.oui-container .el-card {
+  border: var(--oui-border);
+  border-radius: var(--oui-radius-card);
+  background: var(--oui-card-bg);
+  box-shadow: none;
+}
+
+.oui-container .el-card__header {
+  padding: var(--oui-space-3) var(--oui-space-4);
+  border-bottom: var(--oui-border);
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-section);
+  font-weight: 600;
+}
+
+.oui-container .el-card__body {
+  padding: var(--oui-space-4);
+}
+
+/* 按钮 */
+.oui-container .el-button {
+  border-radius: var(--oui-radius);
+}
+
+.oui-container .el-button--primary:not(.is-plain):not(.is-text):not(.is-link) {
+  background-image: none;
+  box-shadow: none;
+}
+
+.oui-container .el-button--primary:not(.is-plain):not(.is-text):not(.is-link):hover,
+.oui-container .el-button--primary:not(.is-plain):not(.is-text):not(.is-link):focus {
+  background-image: none;
+  box-shadow: none;
+}
+
+/* 输入控件 */
+.oui-container .el-input__wrapper,
+.oui-container .el-select__wrapper,
+.oui-container .el-textarea__inner {
+  border-radius: var(--oui-radius);
+  background-color: var(--el-bg-color);
+  box-shadow: 0 0 0 1px var(--el-border-color) inset;
+}
+
+.oui-container .el-input__wrapper.is-focus,
+.oui-container .el-select__wrapper.is-focused,
+.oui-container .el-textarea__inner:focus {
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+}
+
+.oui-container .el-input.is-disabled .el-input__wrapper,
+.oui-container .el-select__wrapper.is-disabled,
+.oui-container .el-textarea.is-disabled .el-textarea__inner {
+  background-color: var(--el-fill-color-lighter);
+  box-shadow: 0 0 0 1px var(--el-border-color-lighter) inset;
+}
+
+.oui-container .el-textarea__inner {
+  padding: 8px 12px;
+}
+
+/* 单选按钮组 */
+.oui-container .el-radio-button__inner {
+  border-color: var(--el-border-color);
+  background: var(--el-bg-color);
+  box-shadow: none;
+}
+
+.oui-container .el-radio-button:first-child .el-radio-button__inner {
+  border-radius: var(--oui-radius) 0 0 var(--oui-radius);
+}
+
+.oui-container .el-radio-button:last-child .el-radio-button__inner {
+  border-radius: 0 var(--oui-radius) var(--oui-radius) 0;
+}
+
+.oui-container .el-radio-button__original-radio:checked + .el-radio-button__inner,
+.oui-container .el-radio-group .el-radio-button.is-active .el-radio-button__inner {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  box-shadow: none;
+}
+
+/* 标签 */
+.oui-container .el-tag {
+  border-radius: var(--oui-radius-sm);
+  font-weight: 500;
+}
+
+/* 表格 */
+.oui-container .el-table {
+  --el-table-border-color: var(--el-border-color-lighter);
+  --el-table-header-bg-color: var(--el-fill-color-light);
+  --el-table-header-text-color: var(--el-text-color-regular);
+  --el-table-row-hover-bg-color: var(--el-fill-color-lighter);
+  font-size: var(--oui-font-body);
+}
+
+.oui-container .el-table th.el-table__cell {
+  height: 40px;
+  font-size: var(--oui-font-caption);
+  font-weight: 600;
+}
+
+.oui-container .el-table td.el-table__cell {
+  height: 44px;
+}
+
+/* Tabs */
+.oui-container .el-tabs--border-card {
+  border: var(--oui-border);
+  border-radius: var(--oui-radius-card);
+  background: var(--oui-card-bg);
+  box-shadow: none;
+}
+
+.oui-container .el-tabs--border-card > .el-tabs__header {
+  border-bottom: var(--oui-border);
+  background: var(--el-fill-color-light);
+}
+
+.oui-container .el-tabs__item {
+  font-size: var(--oui-font-body);
+}
+
+.oui-container .el-tabs__item.is-active {
+  font-weight: 600;
+}
+
+/* 表单 */
+.oui-container .el-form-item {
+  margin-bottom: var(--oui-space-4);
+}
+
+.oui-container .el-form-item__label {
+  color: var(--oui-text-2);
+  font-size: var(--oui-font-body);
+}
+
+.oui-container .el-form-item__error {
+  font-size: var(--oui-font-caption);
+}
+
+/* 描述列表 */
+.oui-container .el-descriptions__label {
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+  font-weight: 500;
+}
+
+.oui-container .el-descriptions__content {
+  font-size: var(--oui-font-body);
+}
+
+/* 弹层 */
+.el-dialog,
+.el-message-box {
+  border-radius: var(--oui-radius-card);
+}
+
+.el-dialog {
+  box-shadow: var(--oui-shadow-pop);
+}
+
+.el-select__popper.el-popper,
+.el-dropdown__popper.el-popper,
+.el-popover.el-popper {
+  border-radius: var(--oui-radius);
+}
+
+/* 侧栏子菜单展开不依赖 rAF 动画: 后台标签页/无渲染环境暂停 rAF 时避免高度停留在 0 造成菜单重叠 */
+.el-menu--inline {
+  height: auto !important;
+  max-height: none !important;
+  transition: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   响应式
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1024px) {
+  :root {
+    --oui-page-pad: 16px;
+  }
+}
+
+@media (max-width: 768px) {
+  :root {
+    --oui-page-pad: 12px;
+    --oui-font-page-title: 16px;
+    --oui-font-metric: 24px;
+  }
+
+  .oui-page-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .oui-page-actions {
+    justify-content: flex-start;
+  }
+
+  .oui-actionbar {
+    flex-wrap: wrap;
+  }
+}
