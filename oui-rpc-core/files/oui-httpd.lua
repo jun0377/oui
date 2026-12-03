@@ -191,16 +191,36 @@ end
 
 -- 文件上传处理函数
 local function handle_upload(con, req)
-    local part, sid, f, md5ctx
+    local part, sid, f, md5ctx, file_path
     local total = 0     -- 已上传字节总数
+    local timeout = 300 -- multipart 读取超时(秒), 大固件上传需要更长时间
+
+    -- 上传失败时关闭并清理 /tmp 下的半成品文件
+    local function cleanup()
+        if f then
+            f:close()
+            f = nil
+        end
+        if file_path and file_path:sub(1, 5) == '/tmp/' then
+            os.remove(file_path)
+        end
+        file_path = nil
+    end
 
     while true do
         -- 读取表单数据块
-        local typ, data = con:read_formdata(req)
+        local typ, data = con:read_formdata(req, timeout)
+        if not typ then
+            log.err('upload read_formdata failed: ', tostring(data))
+            cleanup()
+            return con:send_error(http.STATUS_BAD_REQUEST, tostring(data))
+        end
+
         -- 处理头部信息
         if typ == 'header' then
             if data[1] == 'content-disposition' then
                 part = data[2]:match('name="([%w_-]+)"')
+                log.info('upload part header: ', tostring(data[2]), ' -> ', tostring(part))
             end
         -- 处理数据体
         elseif typ == 'body' then
@@ -208,45 +228,81 @@ local function handle_upload(con, req)
             if part == 'sid' then
                 sid = data[1]
                 if not rpc.get_session(sid) then
+                    cleanup()
                     return con:send_error(http.STATUS_UNAUTHORIZED)
                 end
             -- 文件路径字段，打开目标文件进行写入
             elseif part == 'path' then
-                f = io.open(data[1], 'w')
+                if not data[1] or data[1] == '' then
+                    cleanup()
+                    return con:send_error(http.STATUS_BAD_REQUEST, 'empty upload path')
+                end
+
+                if f then
+                    f:close()
+                    f = nil
+                end
+
+                file_path = data[1]
+                f = io.open(file_path, 'wb')
                 if not f then
+                    log.err('upload open failed: ', file_path)
+                    cleanup()
                     return con:send_error(http.STATUS_FORBIDDEN)
                 end
 
                 md5ctx = md5.new()
+                log.info('upload target: ', file_path)
             -- 文件内容字段，写入文件数据，并更新MD5值
             elseif part == 'file' then
                 if not f then
-                    return con:send_error(http.STATUS_BAD_REQUEST)
+                    cleanup()
+                    return con:send_error(http.STATUS_BAD_REQUEST, 'missing upload path')
                 end
 
                 if not sid then
+                    cleanup()
                     return con:send_error(http.STATUS_UNAUTHORIZED)
                 end
 
-                f:write(data[1])
+                local ok, err = f:write(data[1])
+                if not ok then
+                    log.err('upload write failed: ', tostring(err))
+                    cleanup()
+                    return con:send_error(http.STATUS_INTERNAL_SERVER_ERROR, 'write failed')
+                end
 
                 md5ctx:update(data[1])
                 total = total + #data[1]
+                log.info('upload file chunk: ', #data[1], ' bytes, total=', total)
             end
         -- 结束
         elseif typ == 'end' then
             break
         else
+            log.err('upload unexpected formdata type: ', tostring(typ))
+            cleanup()
             return con:send_error(http.STATUS_BAD_REQUEST)
         end
     end
 
     -- 关闭文件
-    if f then f:close() end
+    if f then
+        f:close()
+        f = nil
+    end
 
-    -- 文件创建失败
-    if not f then
-        return con:send_error(http.STATUS_BAD_REQUEST)
+    -- 没有收到 path，或文件内容为空，视为上传失败
+    if not file_path then
+        return con:send_error(http.STATUS_BAD_REQUEST, 'missing upload path')
+    end
+
+    if total == 0 then
+        log.err('upload empty file: ', file_path)
+        if file_path:sub(1, 5) == '/tmp/' then
+            os.remove(file_path)
+        end
+        return con:send_error(http.STATUS_BAD_REQUEST, 'empty file')
     end
 
     -- 返回上传结果：文件大小和 MD5 值

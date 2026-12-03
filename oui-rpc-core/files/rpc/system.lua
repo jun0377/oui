@@ -29,8 +29,18 @@ function M.sysupgrade(params)
     time.at(0.5, function()
         -- 是否保留配置
         local arg = params.keep and '' or '-n'
+        -- 镜像校验未通过但用户确认强制升级
+        if params.force then
+            arg = arg .. ' --force'
+        end
         os.execute('sysupgrade ' .. arg .. ' /tmp/firmware.bin')
     end)
+end
+
+-- 删除上传的固件临时文件
+function M.remove_firmware()
+    os.remove('/tmp/firmware.bin')
+    return { ok = true }
 end
 
 -- 创建系统配置备份
