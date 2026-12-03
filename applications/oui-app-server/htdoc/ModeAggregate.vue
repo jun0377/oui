@@ -15,11 +15,19 @@
           <el-form-item :label="$t('服务器端口')">
             <el-input-number v-model="ServerConfig.port" class="server-port-input" :min="0" :max="65535" :controls="false" disabled/>
           </el-form-item>
-          <el-form-item :label="$t('传输模式')">
-            <el-radio-group v-model="ServerConfig.transport" class="transport-group" @change="markUnsavedChanges">
-              <el-radio value="tcp">TCP</el-radio>
-              <el-radio value="udp">UDP</el-radio>
-            </el-radio-group>
+          <el-form-item label-width="0">
+            <div class="transport-row">
+              <span id="aggregate-transport-label" class="transport-label">{{ $t('传输模式') }}</span>
+              <el-radio-group
+                v-model="ServerConfig.transport"
+                class="transport-group"
+                aria-labelledby="aggregate-transport-label"
+                @change="markUnsavedChanges"
+              >
+                <el-radio value="tcp">TCP</el-radio>
+                <el-radio value="udp">UDP</el-radio>
+              </el-radio-group>
+            </div>
           </el-form-item>
 
           <div class="oui-actionbar">
@@ -453,6 +461,22 @@ export default {
   font-size: var(--oui-font-caption);
   text-align: right;
   overflow-wrap: anywhere;
+}
+
+.transport-row {
+  display: flex;
+  align-items: center;
+}
+
+.transport-label {
+  box-sizing: border-box;
+  flex: none;
+  width: 120px;
+  padding-right: 12px;
+  color: var(--oui-text-2);
+  font-size: var(--oui-font-body);
+  text-align: right;
+  line-height: 32px;
 }
 
 .transport-group {
