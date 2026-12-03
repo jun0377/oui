@@ -475,7 +475,7 @@ export default {
   padding-right: 12px;
   color: var(--oui-text-2);
   font-size: var(--oui-font-body);
-  text-align: right;
+  text-align: left;
   line-height: 32px;
 }
 

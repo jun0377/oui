@@ -81,10 +81,10 @@ function M.restore_backup(params)
     end)
 end
 
--- 恢复出厂设置
+-- 恢复出厂设置: 与 LuCI flash 页面的 firstboot -r -y 保持一致
 function M.reset()
     time.at(0.5, function()
-        os.execute('firstboot -y && reboot')
+        os.execute('/sbin/firstboot -r -y')
     end)
 end
 
