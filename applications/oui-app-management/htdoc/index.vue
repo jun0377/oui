@@ -19,9 +19,8 @@
               </div>
               <div class="oui-section-body">
                 <div class="oui-metric">
-                  <div class="oui-metric-label">{{ $t('管理平台服务端地址') }}</div>
-                  <div class="oui-metric-value mgmt-address oui-mono">{{ overview.serverIP || '--' }}</div>
-                  <div class="oui-metric-meta">{{ $t('上报状态') }}: {{ reportStatusInfo.label }}</div>
+                  <div class="oui-metric-label">{{ $t('服务器IP') }}</div>
+                  <div class="oui-metric-value mgmt-address oui-mono">{{ overview.serverAddr || '--' }}</div>
                 </div>
               </div>
             </section>
@@ -32,14 +31,9 @@
               </div>
               <div class="oui-section-body">
                 <div class="oui-metric">
-                  <div class="oui-metric-label">{{ $t('延时') }}</div>
-                  <div class="oui-metric-value">
-                    {{ overview.latency ?? '--' }}<span class="mgmt-unit"> ms</span>
-                  </div>
+                  <span class="oui-status" :class="statusInfo.className">{{ statusInfo.label }}</span>
                   <div class="oui-metric-meta">
-                    <span class="oui-status" :class="overview.connected ? 'is-success' : 'is-danger'">
-                      {{ overview.connected ? $t('已连接') : $t('未连接') }}
-                    </span>
+                    {{ $t('上报状态') }}: {{ overview.reporting ? $t('上报中') : $t('未上报') }}
                   </div>
                 </div>
               </div>
@@ -73,14 +67,14 @@
           <div class="oui-section-body">
             <el-form class="mgmt-settings-form" label-position="top">
               <div class="mgmt-form-row">
-                <el-form-item :label="$t('管理平台IP')">
+                <el-form-item :label="$t('服务器IP')">
                   <el-input
-                    v-model="settings.serverIP"
-                    :placeholder="$t('请输入管理平台IP地址')"
+                    v-model="settings.serverAddr"
+                    :placeholder="$t('请输入服务器IP')"
                   />
                 </el-form-item>
 
-                <el-form-item :label="$t('端口')">
+                <el-form-item :label="$t('服务器端口')">
                   <el-input-number
                     v-model="settings.serverPort"
                     :min="1"
@@ -92,40 +86,18 @@
                 </el-form-item>
               </div>
 
-              <el-form-item :label="$t('数据上报时间间隔(秒)')">
-                <div class="mgmt-form-inline-body">
-                  <el-select
-                    v-model="settings.interval"
-                    :placeholder="$t('单位: 秒')"
-                    :disabled="!settings.reportEnabled"
-                    class="mgmt-full-width"
-                  >
-                    <el-option
-                      v-for="opt in intervalOptions"
-                      :key="opt"
-                      :label="opt + ' ' + $t('秒')"
-                      :value="opt"
-                    />
-                  </el-select>
-                  <el-tooltip
-                    :content="settings.reportEnabled ? $t('当前允许数据上报') : $t('当前禁止数据上报')"
-                    placement="top"
-                  >
-                    <el-button
-                      :type="settings.reportEnabled ? 'primary' : 'danger'"
-                      plain
-                      @click="settings.reportEnabled = !settings.reportEnabled"
-                    >
-                      {{ settings.reportEnabled ? $t('禁止数据上报') : $t('允许数据上报') }}
-                    </el-button>
-                  </el-tooltip>
-                </div>
+              <el-form-item :label="$t('数据上报')">
+                <el-radio-group v-model="reportChoice">
+                  <el-radio-button :value="0" class="mgmt-off">{{ $t('不上报') }}</el-radio-button>
+                  <el-radio-button v-for="opt in intervalOptions" :key="opt" :value="opt">
+                    {{ opt }} {{ $t('秒') }}
+                  </el-radio-button>
+                </el-radio-group>
               </el-form-item>
             </el-form>
 
             <div class="oui-actionbar">
-              <el-button>{{ $t('恢复默认') }}</el-button>
-              <el-button type="primary">{{ $t('保存 & 应用') }}</el-button>
+              <el-button type="primary" :loading="saving" @click="saveConfig">{{ $t('保存 & 应用') }}</el-button>
             </div>
           </div>
         </section>
@@ -139,8 +111,8 @@
             <span class="oui-muted">{{ logs.length }}</span>
           </div>
           <div class="oui-section-body">
-            <ul v-if="logs.length" class="log-list">
-              <li v-for="item in logs" :key="item.id" class="log-item">
+            <ul v-if="logs.length" ref="logList" class="log-list">
+              <li v-for="(item, index) in logs" :key="index" class="log-item">
                 <el-tag :type="getLogTagType(item.level)" size="small" class="log-level">{{ item.level }}</el-tag>
                 <span class="log-time oui-mono">{{ item.time }}</span>
                 <span class="log-message">{{ item.message }}</span>
@@ -156,52 +128,205 @@
 </template>
 
 <script>
+// 连接状态码 -> 文案/样式
+const STATUS_META = {
+  not_running: { label: '服务未运行', className: 'is-warning' },
+  no_network: { label: '无网络', className: 'is-warning' },
+  connecting: { label: '连接中', className: 'is-warning' },
+  connected: { label: '已连接', className: 'is-success' },
+  auth_failed: { label: '认证失败', className: 'is-danger' },
+  cert_error: { label: '证书错误', className: 'is-danger' },
+  unreachable: { label: '服务器不可达', className: 'is-danger' },
+  failed: { label: '连接失败', className: 'is-danger' }
+}
+
 export default {
   name: 'Management',
   data() {
     return {
       activeTab: 'overview',
-      // 模拟数据: 用于调试, 接入后台逻辑后移除
+      saving: false,
       overview: {
-        serverIP: '192.168.1.100:8080',
-        connected: true,
-        latency: 23,
-        // 上报状态: 'normal' 正常 / 'failed' 连接失败; 'disabled' 由 settings.reportEnabled 决定
-        reportStatus: 'normal'
+        serverAddr: '',
+        // 控制通道状态: not_running/no_network/connecting/connected/auth_failed/cert_error/unreachable/failed
+        status: 'not_running',
+        // 是否正在上报状态/遥测
+        reporting: false
       },
       settings: {
-        serverIP: '192.168.1.100',
-        serverPort: 8080,
-        interval: 5,
-        reportEnabled: true
+        serverAddr: '',
+        serverPort: 443,
+        interval: 30,
+        enable: true
       },
-      intervalOptions: [1, 5, 10, 15, 30, 60],
-      // 模拟公告: 用于调试, 接入后台逻辑后移除
+      // 需与 mqtt-client 脚本 normalize_uint(interval, 30, 5, 80) 的范围一致
+      intervalOptions: [5, 10, 15, 30, 60],
+      // 公告暂未接入 MQTT 主题, 保持静态数据
       announcements: [
         { id: 1, time: '2026-08-09 09:00', content: '系统将于 2026-08-12 02:00 进行例行维护，届时数据上报可能短暂中断。' },
         { id: 2, time: '2026-08-01 15:30', content: '管理平台升级至 v2.4.0，新增设备分组管理功能。' }
       ],
-      // 模拟日志: 用于调试, 接入后台逻辑后移除
-      logs: [
-        { id: 1, time: '2026-08-10 10:32:15', level: 'info', message: '数据上报成功' },
-        { id: 2, time: '2026-08-10 10:31:20', level: 'warn', message: '连接延时偏高 (85ms)' },
-        { id: 3, time: '2026-08-10 10:30:05', level: 'error', message: '数据上报失败, 重试中' }
-      ]
+      logs: [],
+      logTimer: null
+    }
+  },
+  created() {
+    this.refresh()
+    // 服务启动或重启有延迟, 稍后再刷新一次状态
+    this.statusTimer = setTimeout(() => this.fetchStatus(), 4000)
+  },
+  beforeUnmount() {
+    clearTimeout(this.statusTimer)
+    this.stopLogPolling()
+  },
+  watch: {
+    activeTab(tab) {
+      if (tab === 'logs') {
+        this.startLogPolling()
+      } else {
+        this.stopLogPolling()
+        if (tab === 'overview') {
+          this.fetchStatus()
+        }
+      }
     }
   },
   computed: {
-    // 上报状态: 正常 / 连接失败 / 已禁用
-    reportStatusInfo() {
-      if (!this.settings.reportEnabled) {
-        return { label: this.$t('已禁用'), type: 'disabled' }
+    // 上报选择: 0 表示不上报, 其它值为上报间隔
+    reportChoice: {
+      get() {
+        return this.settings.enable ? this.settings.interval : 0
+      },
+      set(value) {
+        if (value === 0) {
+          this.settings.enable = false
+          return
+        }
+        this.settings.enable = true
+        this.settings.interval = value
       }
-      if (this.overview.reportStatus === 'failed') {
-        return { label: this.$t('连接失败'), type: 'failed' }
+    },
+    // 连接状态文案与样式
+    statusInfo() {
+      const meta = STATUS_META[this.overview.status] || STATUS_META.failed
+      return {
+        label: this.$t(meta.label),
+        className: meta.className
       }
-      return { label: this.$t('正常'), type: 'normal' }
     }
   },
   methods: {
+    refresh() {
+      this.fetchConfig()
+      this.fetchStatus()
+      this.fetchLogs()
+    },
+    fetchConfig() {
+      return this.$oui.call('mqtt', 'get_config').then(cfg => {
+        if (!cfg) {
+          return
+        }
+        this.settings.serverAddr = cfg.server_ip || ''
+        this.settings.serverPort = cfg.server_port || 443
+        // 配置值不在预设选项里时补进去, 保证当前值可见
+        const interval = cfg.interval || 30
+        if (!this.intervalOptions.includes(interval)) {
+          this.intervalOptions.push(interval)
+          this.intervalOptions.sort((a, b) => a - b)
+        }
+        this.settings.interval = interval
+        this.settings.enable = cfg.enable !== false
+        this.overview.serverAddr = cfg.server_ip
+          ? `${cfg.server_ip}:${cfg.server_port || 443}`
+          : ''
+      }).catch(() => {})
+    },
+    fetchStatus() {
+      return this.$oui.call('mqtt', 'get_status').then(st => {
+        if (!st) {
+          return
+        }
+        this.overview.status = st.status || 'failed'
+        this.overview.reporting = !!st.reporting
+      }).catch(() => {
+        this.overview.status = 'failed'
+        this.overview.reporting = false
+      })
+    },
+    fetchLogs(forceScroll = false) {
+      const el = this.$refs.logList
+      // 用户停留在底部时才跟随新日志滚动, 避免打断向上翻阅
+      const atBottom = !el || (el.scrollHeight - el.scrollTop - el.clientHeight < 30)
+      return this.$oui.call('mqtt', 'get_logs').then(logs => {
+        this.logs = Array.isArray(logs) ? logs : []
+        if (forceScroll || atBottom) {
+          this.scrollLogsToBottom()
+        }
+      }).catch(() => {
+        this.logs = []
+      })
+    },
+    // 滚动到日志列表最底部(最新一条)
+    scrollLogsToBottom() {
+      this.$nextTick(() => {
+        const el = this.$refs.logList
+        if (el) {
+          el.scrollTop = el.scrollHeight
+        }
+      })
+    },
+    // 日志页停留期间每 3 秒刷新一次
+    startLogPolling() {
+      this.stopLogPolling()
+      // 进入日志页时强制滚动到最新一条
+      this.fetchLogs(true)
+      this.logTimer = setInterval(() => {
+        if (this.activeTab === 'logs') {
+          this.fetchLogs(false)
+        }
+      }, 3000)
+    },
+    stopLogPolling() {
+      if (this.logTimer) {
+        clearInterval(this.logTimer)
+        this.logTimer = null
+      }
+    },
+    saveConfig() {
+      if (this.saving) {
+        return
+      }
+      const addr = String(this.settings.serverAddr || '').trim()
+      // 即使关闭上报, 指令通道仍需服务器地址
+      if (!addr) {
+        this.$message.error(this.$t('请输入服务器IP'))
+        return
+      }
+      this.saving = true
+      this.$oui.call('mqtt', 'save_config', {
+        server_ip: addr,
+        server_port: this.settings.serverPort,
+        interval: this.settings.interval,
+        enable: this.settings.enable
+      }).then(result => {
+        if (result !== 0) {
+          this.$message.error(this.$t('保存失败'))
+          return
+        }
+        this.settings.serverAddr = addr
+        this.overview.serverAddr = `${addr}:${this.settings.serverPort}`
+        this.$message.success(this.$t('保存成功'))
+        // 服务重启后重新采集状态和日志
+        setTimeout(() => {
+          this.fetchStatus()
+          this.fetchLogs()
+        }, 3000)
+      }).catch(() => {
+        this.$message.error(this.$t('保存失败'))
+      }).finally(() => {
+        this.saving = false
+      })
+    },
     getLogTagType(level) {
       switch (String(level).toLowerCase()) {
       case 'info': return 'info'
@@ -236,10 +361,12 @@ export default {
   white-space: nowrap;
 }
 
-.mgmt-unit {
+.oui-status.is-warning {
+  color: var(--el-color-warning);
+}
+
+.oui-status.is-muted {
   color: var(--oui-text-3);
-  font-size: var(--oui-font-body);
-  font-weight: 400;
 }
 
 /* ---- 服务器公告 / 详细日志 ---- */
@@ -310,19 +437,22 @@ export default {
   gap: var(--oui-space-4);
 }
 
-.mgmt-form-inline-body {
-  display: flex;
-  align-items: center;
-  gap: var(--oui-space-3);
-  max-width: 640px;
-}
-
-.mgmt-form-inline-body .el-select {
-  flex: 0 1 200px;
-}
-
 .mgmt-full-width {
   width: 100%;
+}
+
+/* “不上报”选项使用淡红色背景, 与正常上报区分 */
+.mgmt-off :deep(.el-radio-button__inner) {
+  background: var(--el-color-danger-light-9);
+  border-color: var(--el-color-danger-light-5);
+  color: var(--el-color-danger);
+}
+
+.mgmt-off.is-active :deep(.el-radio-button__inner) {
+  background: var(--el-color-danger-light-8);
+  border-color: var(--el-color-danger);
+  color: var(--el-color-danger);
+  box-shadow: -1px 0 0 0 var(--el-color-danger);
 }
 
 /* ---- 响应式 ---- */
@@ -330,14 +460,6 @@ export default {
   .overview-grid,
   .mgmt-form-row {
     grid-template-columns: 1fr;
-  }
-
-  .mgmt-form-inline-body {
-    flex-wrap: wrap;
-  }
-
-  .mgmt-form-inline-body .el-select {
-    flex: 1 1 100%;
   }
 
   .log-level {

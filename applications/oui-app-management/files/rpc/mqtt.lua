@@ -1,0 +1,270 @@
+local M = {}
+
+local uci = require 'eco.uci'
+
+local UCI_PKG = 'mqtt-client'
+local UCI_SEC = 'mqtt'
+local SERVICE = '/etc/init.d/mqtt-client'
+
+-- 守护进程写入的运行状态(键值对): state/last_ok/last_ts/reporting/broker
+local STATE_FILE = '/tmp/mqtt-client.state'
+-- 客户端日志文件, 由 mqtt-client 脚本写入
+local LOG_FILE = '/var/log/mqtt.log'
+local LOG_FILE_OLD = '/var/log/mqtt.log.1'
+local LOG_LIMIT = 200
+
+local function trim(value)
+    return tostring(value or ''):match('^%s*(.-)%s*$')
+end
+
+local function exec(command)
+    local pp = io.popen(command)
+    if not pp then
+        return ''
+    end
+    local data = pp:read('*a') or ''
+    pp:close()
+    return data
+end
+
+local function parse_kv(path)
+    local file = io.open(path, 'r')
+    if not file then
+        return nil
+    end
+
+    local data = file:read('*a') or ''
+    file:close()
+
+    local result = {}
+    for key, value in data:gmatch('([%w_]+)=([^\n]*)') do
+        result[key] = trim(value)
+    end
+    return result
+end
+
+-- 查询 mqtt-client 是否有 procd 实例在运行
+local function service_running()
+    local out = exec([[ubus call service list '{"name":"mqtt-client"}' 2>/dev/null | jsonfilter -e '@["mqtt-client"].instances[*].running' 2>/dev/null]])
+    return out:find('true', 1, true) ~= nil
+end
+
+-- 总开关, 兼容旧配置的 enabled 字段
+local function enable_value(c)
+    local value = c:get(UCI_PKG, UCI_SEC, 'enable')
+    if value == nil then
+        value = c:get(UCI_PKG, UCI_SEC, 'enabled')
+    end
+    return value ~= '0'
+end
+
+local function valid_addr(addr)
+    if addr == '' or #addr > 253 then
+        return false
+    end
+    return addr:match('^[%w%.%-:]+$') ~= nil
+end
+
+-- eco.uci 的 get 可能返回多个值, 直接 tonumber 会把第二个返回值当成进制参数,
+-- 这里先赋值截断为单值再转换
+local function get_uint_option(c, name, default)
+    local value = c:get(UCI_PKG, UCI_SEC, name)
+    return tonumber(value) or default
+end
+
+-- 根据状态文件与 procd 状态计算控制通道状态
+local function resolve_status(running, interval)
+    if not running then
+        return 'not_running'
+    end
+
+    local state = parse_kv(STATE_FILE)
+    if not state or not state.last_ts then
+        return 'connecting'
+    end
+
+    local code = state.state or ''
+    local timestamp = tonumber(state.last_ts) or 0
+    -- 超过两个心跳周期未更新视为失效
+    local fresh = (os.time() - timestamp) <= (interval * 2 + 30)
+
+    if code == 'no_network' then
+        return 'no_network'
+    end
+    if code == 'starting' or code == 'config_wait' or code == 'connecting' then
+        return 'connecting'
+    end
+    if not fresh then
+        return 'failed'
+    end
+    if code == 'connected' and state.last_ok == '1' then
+        return 'connected'
+    end
+    if code == 'auth_failed' or code == 'cert_error'
+        or code == 'unreachable' or code == 'failed' then
+        return code
+    end
+    return 'failed'
+end
+
+function M.get_config()
+    local c = uci.cursor()
+    local sn = trim(c:get(UCI_PKG, UCI_SEC, 'sn'))
+    if sn == '' then
+        sn = trim(c:get('openmptcprouter', 'settings', 'serial'))
+    end
+
+    return {
+        -- 管理接口地址, 页面可编辑
+        server_ip = trim(c:get(UCI_PKG, UCI_SEC, 'server_ip')),
+        server_port = get_uint_option(c, 'server_port', 0),
+        -- MQTT broker 地址, 由服务器下发, 页面只读展示
+        host = trim(c:get(UCI_PKG, UCI_SEC, 'host')),
+        port = get_uint_option(c, 'port', 8883),
+        interval = get_uint_option(c, 'interval', 30),
+        telemetry_interval = get_uint_option(c, 'telemetry_interval', 300),
+        sn = sn,
+        enable = enable_value(c),
+        has_password = trim(c:get(UCI_PKG, UCI_SEC, 'password')) ~= ''
+    }
+end
+
+function M.save_config(params)
+    if type(params) ~= 'table' then
+        return -1
+    end
+
+    local server_ip = trim(params.server_ip):lower()
+    local server_port = tonumber(params.server_port)
+    local interval = tonumber(params.interval)
+    local enable = params.enable ~= false
+
+    if not valid_addr(server_ip) then
+        return -1
+    end
+    if not server_port or server_port < 1 or server_port > 65535 then
+        return -1
+    end
+    -- 与脚本 normalize_uint(interval, 30, 5, 80) 保持一致
+    if not interval or interval < 5 or interval > 80 then
+        return -1
+    end
+
+    local c = uci.cursor()
+
+    c:set(UCI_PKG, UCI_SEC, 'server_ip', server_ip)
+    c:set(UCI_PKG, UCI_SEC, 'server_port', tostring(server_port))
+    c:set(UCI_PKG, UCI_SEC, 'interval', tostring(interval))
+    c:set(UCI_PKG, UCI_SEC, 'enable', enable and '1' or '0')
+
+    if not c:commit(UCI_PKG) then
+        return -1
+    end
+
+    -- 保存后确保服务处于运行状态: 关闭上报时指令通道仍需常驻
+    os.execute(string.format('( %s enable; %s restart ) >/dev/null 2>&1 &', SERVICE, SERVICE))
+
+    return 0
+end
+
+function M.get_status()
+    local c = uci.cursor()
+    local enabled = enable_value(c)
+    local interval = get_uint_option(c, 'interval', 30)
+    local running = service_running()
+    local status = resolve_status(running, interval)
+
+    local state = parse_kv(STATE_FILE) or {}
+    local reporting = enabled and status == 'connected' and state.reporting == '1'
+
+    return {
+        enable = enabled,
+        running = running,
+        status = status,
+        connected = status == 'connected',
+        reporting = reporting,
+        broker = state.broker or ''
+    }
+end
+
+-- 只读取文件末尾的一段, 避免每次全量读取(日志单文件上限 1MB)
+local TAIL_BYTES = 64 * 1024
+
+local function read_tail(path, max_bytes)
+    local file = io.open(path, 'rb')
+    if not file then
+        return {}
+    end
+
+    local size = file:seek('end') or 0
+    local start = math.max(0, size - max_bytes)
+    file:seek('set', start)
+    local data = file:read('*a') or ''
+    file:close()
+
+    local lines = {}
+    for line in data:gmatch('[^\n]+') do
+        lines[#lines + 1] = line
+    end
+    -- 从中间截断时第一行可能不完整, 丢弃
+    if start > 0 and #lines > 0 then
+        table.remove(lines, 1)
+    end
+    return lines
+end
+
+-- 日志没有级别字段, 按关键字归类
+local function classify_level(message)
+    local text = message:lower()
+    if text:find('failed', 1, true) or text:find('lost', 1, true)
+        or text:find('error', 1, true) or text:find('invalid', 1, true) then
+        return 'error'
+    end
+    if text:find('waiting', 1, true) or text:find('retry', 1, true)
+        or text:find('not ready', 1, true) or text:find('refreshed', 1, true) then
+        return 'warn'
+    end
+    return 'info'
+end
+
+-- 解析日志行, 返回按时间正序的条目
+local function parse_lines(lines)
+    local entries = {}
+    for _, line in ipairs(lines) do
+        local time, message = line:match('^(%d%d%d%d%-%d%d%-%d%d %d%d:%d%d:%d%d) (.*)$')
+        if time then
+            entries[#entries + 1] = {
+                time = time,
+                level = classify_level(message),
+                message = message
+            }
+        end
+    end
+    return entries
+end
+
+function M.get_logs()
+    -- 只读当前日志尾部; 64KB 通常足够数百行, 远大于 LOG_LIMIT
+    local logs = parse_lines(read_tail(LOG_FILE, TAIL_BYTES))
+
+    -- 当前文件尾部不足 LOG_LIMIT 条时, 再从轮转文件中补读一段
+    if #logs < LOG_LIMIT then
+        local old = parse_lines(read_tail(LOG_FILE_OLD, TAIL_BYTES))
+        for i = #old, 1, -1 do
+            table.insert(logs, 1, old[i])
+        end
+    end
+
+    -- 只保留最后 LOG_LIMIT 条, 最早的在前, 最新的在最后
+    if #logs > LOG_LIMIT then
+        local trimmed = {}
+        for i = #logs - LOG_LIMIT + 1, #logs do
+            trimmed[#trimmed + 1] = logs[i]
+        end
+        logs = trimmed
+    end
+
+    return logs
+end
+
+return M
