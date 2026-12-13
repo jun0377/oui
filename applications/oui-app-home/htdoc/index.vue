@@ -191,6 +191,18 @@ const SERVICE_CARD_META = [
   { key: 'dns-status', title: 'DNS服务' }
 ]
 
+// 管理平台连接状态码(mqtt get_status) -> 文案
+const SERVER_STATUS_META = {
+  not_running: { label: '服务未运行' },
+  no_network: { label: '无网络' },
+  connecting: { label: '连接中' },
+  connected: { label: '已连接' },
+  auth_failed: { label: '认证失败' },
+  cert_error: { label: '证书错误' },
+  unreachable: { label: '服务器不可达' },
+  failed: { label: '连接失败' }
+}
+
 const INTERFACE_FIELD_META = [
   { key: 'ipv4', label: 'IPv4' },
   { key: 'gateway', label: '网关' },
@@ -245,12 +257,11 @@ export default {
       stopped: false,
       // 资源使用历史数据（用于sparkline曲线）
       usageHistory: { 'CPU温度': [], 'CPU使用率': [], '内存使用率': [] },
-      // 管理平台IP
+      // 管理平台地址与端口, 来自 mqtt-client 配置
       serverIp: '',
-      // 管理平台端口
       serverPort: null,
-      // 管理平台连接状态
-      serverTrackerStatus: null
+      // 管理平台连接状态, 来自 mqtt get_status
+      mqttStatus: null
     }
   },
   computed: {
@@ -451,31 +462,19 @@ export default {
         subtitle: status.msg || `${status.resolver || 'DNS'} 解析失败`
       }
     },
-    // 管理平台状态: 聚合服务器 和 控制后台 是同一个
+    // 管理平台状态: 与控制后台一致, 取 mqtt-client 的连接状态
     serverStatus() {
       const addr = this.serverIp && this.serverPort ? `${this.serverIp}:${this.serverPort}` : (this.serverIp || '-')
-      const tracker = this.serverTrackerStatus
-      if (!tracker) {
+      if (!this.mqttStatus) {
         return {
           value: '检测中',
           subtitle: `地址: ${addr}`
         }
       }
-      // 连接状态: OK/ERROR
-      const status = String(tracker.status || '').trim().toUpperCase()
-      // 异常信息
-      const msg = String(tracker.msg || '').trim()
-      // 连接正常
-      if (status === 'OK') {
-        return {
-          value: '已连接',
-          subtitle: `地址: ${addr}`
-        }
-      }
-      // 连接异常
+      const meta = SERVER_STATUS_META[this.mqttStatus.status] || SERVER_STATUS_META.failed
       return {
-        value: '连接异常',
-        subtitle: msg || `地址: ${addr}`
+        value: meta.label,
+        subtitle: `地址: ${addr} · 上报状态: ${this.mqttStatus.reporting ? '上报中' : '未上报'}`
       }
     },
     serviceCards() {
@@ -520,9 +519,9 @@ export default {
     serviceStatusClass(card) {
       const value = String(card.value || '')
 
-      if (/异常|失败|未启动|离线|错误/.test(value))
+      if (/异常|失败|未启动|未运行|不可达|离线|错误|认证|证书/.test(value))
         return 'is-danger'
-      if (/检测中|等待/.test(value))
+      if (/检测中|等待|连接中|无网络/.test(value))
         return 'is-warning'
       if (/已连接|正常|运行|在线/.test(value))
         return 'is-success'
@@ -916,21 +915,26 @@ export default {
       const pad = value => String(value).padStart(2, '0')
       this.currentTimeText = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
     },
-    fetchServerIP() {
-      this.$oui.call('serverManager', 'getServerIP').then(ip => {
-        if (this.stopped)
+    // 获取管理平台地址与端口(mqtt-client 配置)
+    fetchMqttConfig() {
+      this.$oui.call('mqtt', 'get_config').then(cfg => {
+        if (this.stopped || !cfg)
           return
-        if (ip)
-          this.serverIp = Array.isArray(ip) ? String(ip[0] || '') : String(ip)
+        this.serverIp = cfg.server_ip || ''
+        this.serverPort = cfg.server_port || null
       }).catch(() => {})
     },
-    fetchServerPort() {
-      this.$oui.call('serverManager', 'getServerPort').then(port => {
+    // 获取管理平台连接状态(mqtt get_status)
+    fetchMqttStatus() {
+      this.$oui.call('mqtt', 'get_status').then(st => {
         if (this.stopped)
           return
-        if (port)
-          this.serverPort = parseInt(port, 10)
-      }).catch(() => {})
+        this.mqttStatus = st || null
+      }).catch(() => {
+        if (this.stopped)
+          return
+        this.mqttStatus = null
+      })
     },
     fetchOpenVPNStatus() {
       this.$oui.call('home', 'getOpenVPNStatus').then((result) => {
@@ -941,18 +945,6 @@ export default {
         if (this.stopped)
           return
         this.openvpnStatus = null
-      })
-    },
-    // 获取服务器状态
-    fetchServerStatus() {
-      this.$oui.call('home', 'getServerStatus').then((result) => {
-        if (this.stopped)
-          return
-        this.serverTrackerStatus = result || null
-      }).catch(() => {
-        if (this.stopped)
-          return
-        this.serverTrackerStatus = null
       })
     },
     // 采集资源使用历史数据（用于sparkline曲线）
@@ -1017,9 +1009,8 @@ export default {
     this.$timer.create('homeGetDhcpLeases', this.fetchDhcpLeases, { repeat: true, immediate: true, time: 5000 })
     this.$timer.create('homeGetCpuTemperature', this.fetchCpuTemperature, { repeat: true, immediate: true, time: 5000 })
     this.$timer.create('homeGetOpenVPNStatus', this.fetchOpenVPNStatus, { repeat: true, immediate: true, time: 5000 })
-    this.$timer.create('homeGetServerIP', this.fetchServerIP, { repeat: true, immediate: true, time: 5000 })
-    this.$timer.create('homeGetServerPort', this.fetchServerPort, { repeat: true, immediate: true, time: 5000 })
-    this.$timer.create('homeGetServerStatus', this.fetchServerStatus, { repeat: true, immediate: true, time: 5000 })
+    this.$timer.create('homeGetMqttConfig', this.fetchMqttConfig, { repeat: true, immediate: true, time: 10000 })
+    this.$timer.create('homeGetMqttStatus', this.fetchMqttStatus, { repeat: true, immediate: true, time: 5000 })
 
     this.updateCurrentTime()
     this.clockTimer = setInterval(this.updateCurrentTime, 1000)

@@ -1,6 +1,7 @@
 local M = {}
 
 local uci = require 'eco.uci'
+local cjson = require 'cjson'
 
 local UCI_PKG = 'mqtt-client'
 local UCI_SEC = 'mqtt'
@@ -12,6 +13,23 @@ local STATE_FILE = '/tmp/mqtt-client.state'
 local LOG_FILE = '/var/log/mqtt.log'
 local LOG_FILE_OLD = '/var/log/mqtt.log.1'
 local LOG_LIMIT = 200
+
+-- 服务器控制指令历史数据库, 与 mqtt-client 的 cmd_db 默认值保持一致
+local CMD_DB_DEFAULT = '/opt/db/mqtt-commands.db'
+local CMD_LIMIT_DEFAULT = 50
+local CMD_LIMIT_MAX = 100
+local CMD_SCHEMA = [[
+CREATE TABLE IF NOT EXISTS commands (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts INTEGER NOT NULL,
+    cmd_id TEXT NOT NULL UNIQUE,
+    action TEXT NOT NULL,
+    params TEXT NOT NULL,
+    result TEXT NOT NULL,
+    error TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_commands_ts ON commands(ts);
+]]
 
 local function trim(value)
     return tostring(value or ''):match('^%s*(.-)%s*$')
@@ -25,6 +43,24 @@ local function exec(command)
     local data = pp:read('*a') or ''
     pp:close()
     return data
+end
+
+-- 单引号包裹 shell 参数, 内部的单引号按 shell 规则转义
+local function shell_quote(value)
+    return "'" .. tostring(value or ''):gsub("'", "'\\''") .. "'"
+end
+
+-- 读取命令历史数据库路径; 置空或非法时返回空串表示不启用
+local function cmd_db_path(c)
+    local value = c:get(UCI_PKG, UCI_SEC, 'cmd_db')
+    if value == nil then
+        value = CMD_DB_DEFAULT
+    end
+    value = trim(value)
+    if value == '' or not value:match('^/[%w%._/%-]+$') then
+        return ''
+    end
+    return value
 end
 
 local function parse_kv(path)
@@ -265,6 +301,69 @@ function M.get_logs()
     end
 
     return logs
+end
+
+-- 读取服务器控制指令历史(最新在前), 数据库不可用或损坏时返回空表
+function M.get_commands(params)
+    local c = uci.cursor()
+    local path = cmd_db_path(c)
+    if path == '' then
+        return {}
+    end
+
+    local limit = tonumber(params and params.limit) or CMD_LIMIT_DEFAULT
+    if limit < 1 then
+        limit = CMD_LIMIT_DEFAULT
+    elseif limit > CMD_LIMIT_MAX then
+        limit = CMD_LIMIT_MAX
+    end
+
+    -- 数据库尚未创建时直接返回, 避免 sqlite3 创建空库
+    local probe = io.open(path, 'r')
+    if not probe then
+        return {}
+    end
+    probe:close()
+
+    local sql = string.format(
+        'SELECT ts, cmd_id, stage, action, params, result, error, elapsed_ms '
+        .. 'FROM commands ORDER BY id DESC LIMIT %d;', limit)
+    -- 保留 stderr 用于区分"库损坏"与临时忙等
+    local out = trim(exec(string.format('sqlite3 -readonly -json %s %s 2>&1',
+        shell_quote(path), shell_quote(sql))))
+    if out == '' then
+        return {}
+    end
+
+    local ok, rows = pcall(cjson.decode, out)
+    if not ok or type(rows) ~= 'table' then
+        local lower = out:lower()
+        if lower:find('not a database', 1, true) or lower:find('malformed', 1, true) then
+            -- 数据库损坏: 旧文件按时间戳归档, 重建空库
+            os.execute(string.format('mv -f %s %s.corrupt.%d 2>/dev/null',
+                shell_quote(path), shell_quote(path), os.time()))
+            exec(string.format('sqlite3 %s %s 2>/dev/null',
+                shell_quote(path), shell_quote('PRAGMA journal_mode=DELETE;' .. CMD_SCHEMA)))
+        end
+        return {}
+    end
+
+    for _, row in ipairs(rows) do
+        row.ts = tonumber(row.ts) or 0
+        row.time = os.date('%Y-%m-%d %H:%M:%S', row.ts)
+        -- sqlite3 -json 的 NULL 会解码成 cjson.null, 统一成空串
+        for _, key in ipairs({ 'cmd_id', 'stage', 'action', 'params', 'result', 'error' }) do
+            if type(row[key]) ~= 'string' then
+                row[key] = ''
+            end
+        end
+        if row.stage ~= 'received' then
+            row.stage = 'finished'
+        end
+        -- 旧记录没有耗时, 保持 nil 由前端省略
+        row.elapsed_ms = tonumber(row.elapsed_ms)
+    end
+    return rows
 end
 
 return M

@@ -42,17 +42,35 @@
 
           <section class="oui-section">
             <div class="oui-section-header">
-              <span class="oui-section-title">{{ $t('服务器公告') }}</span>
-              <span class="oui-muted">{{ announcements.length }}</span>
+              <span class="oui-section-title">{{ $t('服务器控制日志') }}</span>
+              <span class="oui-muted">{{ commandLogs.length }}</span>
             </div>
             <div class="oui-section-body">
-              <ul v-if="announcements.length" class="announce-list">
-                <li v-for="item in announcements" :key="item.id" class="announce-item">
+              <ul v-if="commandLogs.length" class="announce-list cmd-list">
+                <li
+                  v-for="item in commandLogs"
+                  :key="item.cmd_id + '-' + item.stage"
+                  class="announce-item"
+                  :class="item.stage === 'received' ? 'cmd-received' : 'cmd-finished'"
+                >
                   <span class="announce-date oui-mono">{{ item.time }}</span>
-                  <span class="announce-text">{{ item.content }}</span>
+                  <el-tag size="small" class="cmd-tag">{{ item.action }}</el-tag>
+                  <span
+                    v-if="item.stage === 'received'"
+                    class="announce-text cmd-params"
+                    :title="buildRawCommandText(item)"
+                  >{{ describeCommand(item) }}</span>
+                  <span v-else class="announce-text cmd-elapsed">{{ formatElapsed(item) }}</span>
+                  <el-tag
+                    v-if="item.stage === 'finished'"
+                    size="small"
+                    class="cmd-tag"
+                    :type="getResultTagType(item.result)"
+                    :title="item.error || ''"
+                  >{{ getResultLabel(item.result) }}</el-tag>
                 </li>
               </ul>
-              <div v-else class="announce-empty">{{ $t('暂无公告') }}</div>
+              <div v-else class="announce-empty">{{ $t('暂无控制指令') }}</div>
             </div>
           </section>
         </div>
@@ -128,6 +146,8 @@
 </template>
 
 <script>
+import { describeCommand as buildCommandDescription, buildRawCommandText as buildCommandTooltip } from './commandCatalog'
+
 // 连接状态码 -> 文案/样式
 const STATUS_META = {
   not_running: { label: '服务未运行', className: 'is-warning' },
@@ -161,32 +181,37 @@ export default {
       },
       // 需与 mqtt-client 脚本 normalize_uint(interval, 30, 5, 80) 的范围一致
       intervalOptions: [5, 10, 15, 30, 60],
-      // 公告暂未接入 MQTT 主题, 保持静态数据
-      announcements: [
-        { id: 1, time: '2026-08-09 09:00', content: '系统将于 2026-08-12 02:00 进行例行维护，届时数据上报可能短暂中断。' },
-        { id: 2, time: '2026-08-01 15:30', content: '管理平台升级至 v2.4.0，新增设备分组管理功能。' }
-      ],
+      // 服务器通过 MQTT 下发的控制指令历史(来自 /opt/db/mqtt-commands.db)
+      commandLogs: [],
+      commandTimer: null,
       logs: [],
       logTimer: null
     }
   },
   created() {
     this.refresh()
+    this.startCommandPolling()
     // 服务启动或重启有延迟, 稍后再刷新一次状态
     this.statusTimer = setTimeout(() => this.fetchStatus(), 4000)
   },
   beforeUnmount() {
     clearTimeout(this.statusTimer)
     this.stopLogPolling()
+    this.stopCommandPolling()
   },
   watch: {
     activeTab(tab) {
       if (tab === 'logs') {
+        this.stopCommandPolling()
         this.startLogPolling()
       } else {
         this.stopLogPolling()
         if (tab === 'overview') {
           this.fetchStatus()
+          this.fetchCommands()
+          this.startCommandPolling()
+        } else {
+          this.stopCommandPolling()
         }
       }
     }
@@ -219,6 +244,7 @@ export default {
     refresh() {
       this.fetchConfig()
       this.fetchStatus()
+      this.fetchCommands()
       this.fetchLogs()
     },
     fetchConfig() {
@@ -252,6 +278,72 @@ export default {
         this.overview.status = 'failed'
         this.overview.reporting = false
       })
+    },
+    // 读取服务器控制指令历史(最新在前)
+    fetchCommands() {
+      return this.$oui.call('mqtt', 'get_commands', { limit: 100 }).then(list => {
+        this.commandLogs = Array.isArray(list) ? list : []
+      }).catch(() => {
+        this.commandLogs = []
+      })
+    },
+    // 指令描述: 只描述服务器下发了什么操作, 与执行结果无关
+    describeCommand(item) {
+      return buildCommandDescription(item, this.$t)
+    },
+    // 悬停展示原始 action/params/cmd_id
+    buildRawCommandText(item) {
+      return buildCommandTooltip(item)
+    },
+    // 执行耗时: 异步指令没有结束耗时, 旧记录也可能没有
+    formatElapsed(item) {
+      if (!item || item.result === 'accepted') {
+        return ''
+      }
+      if (item.elapsed_ms === null || item.elapsed_ms === undefined) {
+        return ''
+      }
+      const ms = Number(item.elapsed_ms)
+      if (!Number.isFinite(ms) || ms < 0) {
+        return ''
+      }
+      if (ms < 1000) {
+        return this.$t('耗时 {ms} ms', { ms })
+      }
+      return this.$t('耗时 {s} 秒', { s: (ms / 1000).toFixed(1) })
+    },
+    getResultTagType(result) {
+      switch (result) {
+      case 'ok': return 'success'
+      case 'unsupported': return 'warning'
+      case 'accepted': return 'info'
+      default: return 'danger'
+      }
+    },
+    getResultLabel(result) {
+      const labels = {
+        ok: '执行完毕',
+        failed: '执行失败',
+        timeout: '执行超时',
+        unsupported: '不支持',
+        accepted: '执行中'
+      }
+      return this.$t(labels[result] || '执行失败')
+    },
+    // 概览页停留期间每 5 秒刷新一次控制日志
+    startCommandPolling() {
+      this.stopCommandPolling()
+      this.commandTimer = setInterval(() => {
+        if (this.activeTab === 'overview') {
+          this.fetchCommands()
+        }
+      }, 5000)
+    },
+    stopCommandPolling() {
+      if (this.commandTimer) {
+        clearInterval(this.commandTimer)
+        this.commandTimer = null
+      }
     },
     fetchLogs(forceScroll = false) {
       const el = this.$refs.logList
@@ -369,7 +461,7 @@ export default {
   color: var(--oui-text-3);
 }
 
-/* ---- 服务器公告 / 详细日志 ---- */
+/* ---- 服务器控制日志 / 详细日志 ---- */
 .announce-list,
 .log-list {
   margin: 0;
@@ -409,7 +501,41 @@ export default {
 .log-message {
   flex: 1;
   min-width: 0;
+}
+
+.announce-text {
   overflow-wrap: anywhere;
+}
+
+/* 控制指令行: 标签与文本垂直居中, 参数单行省略 */
+.cmd-list .announce-item {
+  align-items: center;
+}
+
+.cmd-tag {
+  flex-shrink: 0;
+}
+
+.cmd-params {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+
+/* 收到指令行弱化, 执行结果行突出 */
+.cmd-received .cmd-params {
+  color: var(--oui-text-2);
+}
+
+.cmd-elapsed {
+  color: var(--oui-text-3);
+}
+
+/* 日志正文: 中文词组不拆行, 超长英文串再按需断开 */
+.log-message {
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 .log-level {

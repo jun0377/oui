@@ -2,7 +2,7 @@
     "/management": {
         "title": "Management",
         "view": "management",
-        "index": 11,
+        "index": 10,
         "locales": {
             "en": "Management Platform",
             "zh-CN": "管理平台"
