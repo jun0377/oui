@@ -440,7 +440,8 @@
             </div>
             <div class="oui-section-body">
               <el-form :model="settings" label-width="120px" class="config-form" label-align="left" label-position="left">
-                <el-form-item label="锁定方式" class="sim-lock-form-item">
+                <!-- for="" 让 Element 用 div 渲染标签, 避免 label[for] 指向 radio-group 容器 -->
+                <el-form-item label="锁定方式" class="sim-lock-form-item" for="">
                   <el-radio-group v-model="settings.pci_mode" size="small">
                     <el-tooltip
                       content="按驻留稳定性自动优选小区<br/>探测完成后锁定最优小区并重新拨号"
@@ -572,7 +573,7 @@
 
                 <!-- 优选PCI小区: 由模组按信号质量自动选优小区 -->
                 <template v-else>
-                  <el-form-item label="优选策略" class="sim-lock-form-item">
+                  <el-form-item label="优选策略" class="sim-lock-form-item" for="">
                     <el-radio-group v-model="settings.pci_prefer.strategy" size="small">
                       <el-radio value="stability">按驻留稳定性</el-radio>
                     </el-radio-group>

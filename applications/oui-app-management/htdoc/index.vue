@@ -104,7 +104,8 @@
                 </el-form-item>
               </div>
 
-              <el-form-item :label="$t('数据上报')">
+              <!-- for="" 让 Element 用 div 渲染标签, 避免 label[for] 指向 radio-group 容器 -->
+              <el-form-item :label="$t('数据上报')" for="">
                 <el-radio-group v-model="reportChoice">
                   <el-radio-button :value="0" class="mgmt-off">{{ $t('不上报') }}</el-radio-button>
                   <el-radio-button v-for="opt in intervalOptions" :key="opt" :value="opt">

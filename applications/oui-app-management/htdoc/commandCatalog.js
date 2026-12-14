@@ -43,7 +43,7 @@ function parseParams(raw) {
   try {
     const obj = JSON.parse(raw)
     return obj && typeof obj === 'object' ? obj : null
-  } catch (e) {
+  } catch {
     return null
   }
 }
