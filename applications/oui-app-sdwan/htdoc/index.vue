@@ -99,10 +99,6 @@
                       <span>角色</span>
                       <b>中继节点</b>
                     </div>
-                    <div class="topology-field">
-                      <span>链路时延</span>
-                      <b>{{ formatLatency(relayNode.latency_ms) }}</b>
-                    </div>
                   </div>
                 </div>
 
@@ -147,13 +143,9 @@
                         <span>子网代理</span>
                         <b class="mono">{{ node.proxy_cidrs || '—' }}</b>
                       </div>
-                      <div v-if="node.role !== 'self'" class="topology-field">
-                        <span>下一跳</span>
-                        <b>{{ nextHopLabel(node) }}</b>
-                      </div>
                       <div class="topology-field">
                         <span>链路时延</span>
-                        <b>{{ formatLatency(node.latency_ms) }}</b>
+                        <b>{{ formatLatency(displayLatency(node)) }}</b>
                       </div>
                     </div>
                   </div>
@@ -630,6 +622,17 @@ export default {
       const ip = node.next_hop_ipv4 && node.next_hop_ipv4 !== '-' ? node.next_hop_ipv4 : ''
       if (host && ip) return `${host} (${ip})`
       return host || ip || '—'
+    },
+    // 本机节点的链路时延取本机到中继节点的时延(relay.latency_ms), 其他节点保持自身时延
+    displayLatency(node) {
+      if (!node) return null
+      if (node.role === 'self') {
+        const relay = this.relayNode
+        if (relay && relay.latency_ms !== null && relay.latency_ms !== undefined && relay.latency_ms !== '') {
+          return relay.latency_ms
+        }
+      }
+      return node.latency_ms
     },
     formatLatency(ms) {
       if (ms === null || ms === undefined || ms === '') return '—'

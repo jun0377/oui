@@ -24,7 +24,7 @@
     </div>
 
     <div class="copyright">
-      <p>Copyright © {{ currentYear }} Powered by 青青子衿</p>
+      <p>Copyright © {{ currentYear }} Powered by 元宇数科</p>
     </div>
   </div>
 </template>
