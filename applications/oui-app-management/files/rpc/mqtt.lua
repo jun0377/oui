@@ -156,7 +156,7 @@ function M.get_config()
         server_port = get_uint_option(c, 'server_port', 0),
         -- MQTT broker 地址, 由服务器下发, 页面只读展示
         host = trim(c:get(UCI_PKG, UCI_SEC, 'host')),
-        port = get_uint_option(c, 'port', 8883),
+        port = get_uint_option(c, 'port', 65521),
         interval = get_uint_option(c, 'interval', 30),
         telemetry_interval = get_uint_option(c, 'telemetry_interval', 300),
         sn = sn,
@@ -326,7 +326,7 @@ function M.get_commands(params)
     probe:close()
 
     local sql = string.format(
-        'SELECT ts, cmd_id, stage, action, params, result, error, elapsed_ms '
+        'SELECT id, ts, cmd_id, stage, action, params, result, error, elapsed_ms '
         .. 'FROM commands ORDER BY id DESC LIMIT %d;', limit)
     -- 保留 stderr 用于区分"库损坏"与临时忙等
     local out = trim(exec(string.format('sqlite3 -readonly -json %s %s 2>&1',
@@ -357,7 +357,10 @@ function M.get_commands(params)
                 row[key] = ''
             end
         end
-        if row.stage ~= 'received' then
+        -- received 前缀的记录都按"收到指令"展示, 包含重复收到的 received_dup_xxx 记录
+        if row.stage:sub(1, 8) == 'received' then
+            row.stage = 'received'
+        else
             row.stage = 'finished'
         end
         -- 旧记录没有耗时, 保持 nil 由前端省略

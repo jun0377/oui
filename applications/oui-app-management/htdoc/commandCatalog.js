@@ -29,6 +29,13 @@ const MODE_LABELS = {
   balance: '负载均衡模式'
 }
 
+// 传输协议编码 -> 展示文案
+const PROTOCOL_LABELS = {
+  tcp: 'TCP',
+  udp: 'UDP',
+  both: 'TCP&UDP'
+}
+
 // 布尔字段: [true 文案, false 文案]
 const BOOL_FIELDS = {
   enable: ['启用', '禁用'],
@@ -134,12 +141,52 @@ function describeMode(params, t) {
   return t('切换工作模式为「{mode}」', { mode })
 }
 
+function isFalseFlag(value) {
+  return value === false || value === 'false' || value === 0 || value === '0'
+}
+
+function toList(value) {
+  if (Array.isArray(value)) {
+    return value.filter((item) => item !== undefined && item !== null && item !== '')
+  }
+  if (value === undefined || value === null || value === '') {
+    return []
+  }
+  return [value]
+}
+
+// 组网配置下发指令: 展示关键参数(密钥字段已在设备端/上报时脱敏, 不参与展示)
+function describeRelayNet(params, t) {
+  if (!params) {
+    return t('下发组网配置')
+  }
+  const ip = params.ipv4 || '—'
+  if (isFalseFlag(params.enabled)) {
+    return t('关闭组网，组网 IP {ip}', { ip })
+  }
+  const parts = [t('组网 IP={ip}', { ip })]
+  if (params.protocol) {
+    const protocol = PROTOCOL_LABELS[params.protocol] || params.protocol
+    parts.push(t('协议={protocol}', { protocol }))
+  }
+  const proxy = toList(params.proxy_networks)
+  if (proxy.length) {
+    parts.push(t('子网网段={proxy}', { proxy: proxy.join(', ') }))
+  }
+  return t('组网配置：{status} {fields}', {
+    status: t('允许组网'),
+    fields: parts.join('、')
+  })
+}
+
 // item: { action, params, cmd_id, ... }, t: this.$t
 export function describeCommand(item, t) {
   const action = (item && item.action) || ''
   const params = parseParams(item && item.params)
 
   switch (action) {
+  case 'relayNet_set':
+    return describeRelayNet(params, t)
   case 'set_name':
     return t('修改设备名称为「{name}」', { name: (params && params.name) || '—' })
   case 'set_mode':

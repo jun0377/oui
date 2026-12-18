@@ -49,7 +49,7 @@
               <ul v-if="commandLogs.length" class="announce-list cmd-list">
                 <li
                   v-for="item in commandLogs"
-                  :key="item.cmd_id + '-' + item.stage"
+                  :key="item.id || (item.cmd_id + '-' + item.stage)"
                   class="announce-item"
                   :class="item.stage === 'received' ? 'cmd-received' : 'cmd-finished'"
                 >
@@ -61,6 +61,12 @@
                     :title="buildRawCommandText(item)"
                   >{{ describeCommand(item) }}</span>
                   <span v-else class="announce-text cmd-elapsed">{{ formatElapsed(item) }}</span>
+                  <el-tag
+                    v-if="item.stage === 'received' && item.result === 'duplicate'"
+                    size="small"
+                    class="cmd-tag"
+                    type="warning"
+                  >{{ $t('重复') }}</el-tag>
                   <el-tag
                     v-if="item.stage === 'finished'"
                     size="small"
@@ -134,7 +140,7 @@
               <li v-for="(item, index) in logs" :key="index" class="log-item">
                 <el-tag :type="getLogTagType(item.level)" size="small" class="log-level">{{ item.level }}</el-tag>
                 <span class="log-time oui-mono">{{ item.time }}</span>
-                <span class="log-message">{{ item.message }}</span>
+                <span class="log-message" :class="{ 'log-message-json': hasJsonPayload(item.message) }">{{ item.message }}</span>
               </li>
             </ul>
             <div v-else class="announce-empty">{{ $t('暂无日志') }}</div>
@@ -429,6 +435,10 @@ export default {
       case 'fatal': return 'danger'
       default: return 'info'
       }
+    },
+    // 含 JSON 负载的日志: 允许按宽度断行, 否则只会在连字符(如 5G-2)处折行
+    hasJsonPayload(message) {
+      return typeof message === 'string' && message.includes('{"')
     }
   }
 }
@@ -537,6 +547,11 @@ export default {
 .log-message {
   word-break: keep-all;
   overflow-wrap: break-word;
+}
+
+/* 含 JSON 负载的行: 按容器宽度断行, 避免只在连字符(如 5G-2)处折行 */
+.log-message.log-message-json {
+  word-break: break-all;
 }
 
 .log-level {
