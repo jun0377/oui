@@ -101,6 +101,41 @@ local function valid_addr(addr)
     return addr:match('^[%w%.%-:]+$') ~= nil
 end
 
+-- 聚合服务器IP(openmptcprouter.vps.ip)未设置时同步为管理平台地址
+local function sync_aggregate_server_ip(server_ip)
+    local current = trim(exec('uci -q get openmptcprouter.vps.ip 2>/dev/null'))
+    if current ~= '' then
+        return
+    end
+    exec(string.format(
+        'uci -q delete openmptcprouter.vps.ip >/dev/null 2>&1; '
+        .. 'uci -q add_list openmptcprouter.vps.ip=%s >/dev/null 2>&1; '
+        .. 'uci -q commit openmptcprouter >/dev/null 2>&1',
+        shell_quote(server_ip)))
+end
+
+-- 组网服务器地址(easytier.@easytier[0].peeradd)未设置时同步为管理平台地址
+local function sync_relay_server_ip(server_ip)
+    local current = trim(exec('uci -q get easytier.@easytier[0].peeradd 2>/dev/null'))
+    if current ~= '' then
+        return
+    end
+    if trim(exec('uci -q get easytier.@easytier[0] 2>/dev/null')) == '' then
+        return
+    end
+    local host = server_ip
+    if host:find(':', 1, true) then
+        host = '[' .. host .. ']'
+    end
+    exec(string.format(
+        'uci -q delete easytier.@easytier[0].peeradd >/dev/null 2>&1; '
+        .. 'uci -q add_list easytier.@easytier[0].peeradd=%s >/dev/null 2>&1; '
+        .. 'uci -q add_list easytier.@easytier[0].peeradd=%s >/dev/null 2>&1; '
+        .. 'uci -q commit easytier >/dev/null 2>&1',
+        shell_quote('tcp://' .. host .. ':65010'),
+        shell_quote('udp://' .. host .. ':65010')))
+end
+
 -- eco.uci 的 get 可能返回多个值, 直接 tonumber 会把第二个返回值当成进制参数,
 -- 这里先赋值截断为单值再转换
 local function get_uint_option(c, name, default)
@@ -196,6 +231,10 @@ function M.save_config(params)
     if not c:commit(UCI_PKG) then
         return -1
     end
+
+    -- 管理平台地址设置后, 聚合服务器IP/组网服务器IP尚未设置时同步为该地址
+    sync_aggregate_server_ip(server_ip)
+    sync_relay_server_ip(server_ip)
 
     -- 保存后确保服务处于运行状态: 关闭上报时指令通道仍需常驻
     os.execute(string.format('( %s enable; %s restart ) >/dev/null 2>&1 &', SERVICE, SERVICE))

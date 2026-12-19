@@ -142,6 +142,8 @@
 </template>
 
 <script>
+import { h } from 'vue'
+
 import {
   Translate as TranslateIcon
 } from '@vicons/carbon'
@@ -176,7 +178,10 @@ export default {
       isCollapse: window.innerWidth < 768,
       menuKeyword: '',
       currentYear: new Date().getFullYear(),
-      removeRouterGuard: null
+      removeRouterGuard: null,
+      // 管理平台地址未设置时的提醒弹窗实例
+      mgmtAddrWarning: null,
+      mgmtAddrChecking: false
     }
   },
   setup() {
@@ -276,8 +281,15 @@ export default {
       immediate: true,
       handler(path) {
         this.selectedMenu = path
+        // 进入管理平台设置页后不再提示
+        if (path === '/management')
+          this.closeMgmtAddrWarning()
       }
     }
+  },
+  created() {
+    // 管理平台地址尚未设置时每 5 秒提示一次
+    this.$timer.create('layoutCheckMgmtAddress', this.checkMgmtAddress, { repeat: true, immediate: true, time: 5000 })
   },
   mounted() {
     window.addEventListener('resize', this.handleResize)
@@ -296,8 +308,66 @@ export default {
     window.removeEventListener('beforeunload', this.handleBeforeUnload)
     if (this.removeRouterGuard)
       this.removeRouterGuard()
+    this.closeMgmtAddrWarning()
   },
   methods: {
+    closeMgmtAddrWarning() {
+      if (this.mgmtAddrWarning) {
+        try {
+          this.mgmtAddrWarning.close()
+        } catch {
+          // 忽略已关闭的提示
+        }
+        this.mgmtAddrWarning = null
+      }
+    },
+    buildMgmtAddrWarningMessage() {
+      return h('span', null, [
+        '管理平台地址尚未设置! ',
+        h('a', {
+          style: {
+            color: 'var(--el-color-primary)',
+            fontWeight: '600',
+            cursor: 'pointer',
+            marginLeft: '4px',
+            textDecoration: 'underline'
+          },
+          onClick: (event) => {
+            if (event && event.stopPropagation)
+              event.stopPropagation()
+            this.closeMgmtAddrWarning()
+            if (this.$route.path !== '/management')
+              this.$router.push('/management')
+          }
+        }, '去设置')
+      ])
+    },
+    checkMgmtAddress() {
+      if (this.mgmtAddrChecking)
+        return
+      this.mgmtAddrChecking = true
+      this.$oui.call('mqtt', 'get_config').then(cfg => {
+        this.mgmtAddrChecking = false
+        const serverIp = String((cfg && cfg.server_ip) || '').trim()
+        if (serverIp) {
+          this.closeMgmtAddrWarning()
+          return
+        }
+        // 已在管理平台设置页面时不再提示, 离开后仍未设置则继续提示
+        if (this.$route.path === '/management') {
+          this.closeMgmtAddrWarning()
+          return
+        }
+        this.closeMgmtAddrWarning()
+        this.mgmtAddrWarning = this.$message.warning({
+          duration: 3000,
+          showClose: true,
+          message: this.buildMgmtAddrWarningMessage()
+        })
+      }).catch(() => {
+        this.mgmtAddrChecking = false
+      })
+    },
     filterMenus(menus, keyword) {
       return menus.reduce((result, menu) => {
         const title = String(this.$t(`menus.${menu.title}`) || '').toLowerCase()
