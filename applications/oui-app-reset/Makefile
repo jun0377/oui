@@ -7,7 +7,7 @@
 include $(TOPDIR)/rules.mk
 
 APP_TITLE:=Backup / Restore
-APP_NAME:=backup
+APP_NAME:=reset
 
 include ../../oui.mk
 
