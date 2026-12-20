@@ -131,7 +131,9 @@ local function sync_relay_server_ip(server_ip)
         'uci -q delete easytier.@easytier[0].peeradd >/dev/null 2>&1; '
         .. 'uci -q add_list easytier.@easytier[0].peeradd=%s >/dev/null 2>&1; '
         .. 'uci -q add_list easytier.@easytier[0].peeradd=%s >/dev/null 2>&1; '
-        .. 'uci -q commit easytier >/dev/null 2>&1',
+        .. 'uci -q commit easytier >/dev/null 2>&1; '
+        .. '[ ! -x /etc/hotplug.d/iface/99-easytier-route ] || '
+        .. '/etc/hotplug.d/iface/99-easytier-route --sync-relay-routes >/dev/null 2>&1',
         shell_quote('tcp://' .. host .. ':65010'),
         shell_quote('udp://' .. host .. ':65010')))
 end

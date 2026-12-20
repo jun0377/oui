@@ -159,8 +159,79 @@ function M.getServerStatus()
     return ret
 end
 
--- 获取OpenVPN组网状态
+-- 读取网口流量统计
+local function read_net_stat(path)
+    local file = io.open(path, 'r')
+    if not file then
+        return nil
+    end
+    local value = file:read('*a')
+    file:close()
+    return tonumber((value or ''):match('%d+'))
+end
+
+-- 优先获取 EasyTier 组网状态; 未配置/未启用 EasyTier 时返回 nil
+local function get_easytier_status()
+    local function trim(value)
+        return tostring(value or ''):match('^%s*(.-)%s*$')
+    end
+
+    local enabled = trim(exec("uci -q get easytier.@easytier[0].enabled 2>/dev/null"))
+    local peers = trim(exec("uci -q get easytier.@easytier[0].peeradd 2>/dev/null"))
+    if enabled == '0' or peers == '' then
+        return nil
+    end
+
+    local dev = trim(exec("uci -q get easytier.@easytier[0].tunname 2>/dev/null"))
+    if dev == '' then
+        dev = 'easytier-tun'
+    end
+
+    local node_out = exec('timeout 3 easytier-cli node 2>/dev/null')
+    local running = node_out:find('Virtual IP', 1, true) ~= nil
+    if not running then
+        running = trim(exec('pidof easytier-core 2>/dev/null')) ~= ''
+    end
+
+    -- peer 表中出现非本机节点即视为组网已连接
+    local peer_out = exec('timeout 3 easytier-cli peer 2>/dev/null')
+    local connected = false
+    for line in peer_out:gmatch('[^\n]+') do
+        if line:match('|%s*%d+%.%d+%.%d+%.%d+/%d+') and not line:find('Local', 1, true) then
+            connected = true
+            break
+        end
+    end
+
+    local rx_bytes = read_net_stat(string.format('/sys/class/net/%s/statistics/rx_bytes', dev)) or 0
+    local tx_bytes = read_net_stat(string.format('/sys/class/net/%s/statistics/tx_bytes', dev)) or 0
+
+    local msg
+    if connected then
+        msg = 'EasyTier connected'
+    elseif running then
+        msg = 'EasyTier is running but not connected'
+    else
+        msg = 'EasyTier process not running'
+    end
+
+    return {
+        running = running,
+        connected = connected,
+        updated = os.date('%Y-%m-%d %H:%M:%S'),
+        rx_bytes = rx_bytes,
+        tx_bytes = tx_bytes,
+        msg = msg
+    }
+end
+
+-- 获取组网状态(优先 EasyTier, 兼容旧 OpenVPN)
 function M.getOpenVPNStatus()
+    local et = get_easytier_status()
+    if et then
+        return et
+    end
+
     local dev = getTunnelDevice()
     local rx_path = string.format('/sys/class/net/%s/statistics/rx_bytes', dev)
     local tx_path = string.format('/sys/class/net/%s/statistics/tx_bytes', dev)
@@ -178,19 +249,8 @@ function M.getOpenVPNStatus()
     pid = pid:gsub('[\r\n]', '')
     ret.running = pid ~= ''
 
-    -- 读取上下行数据量
-    local function read_stat(path)
-        local file = io.open(path, 'r')
-        if not file then
-            return nil
-        end
-        local value = file:read('*a')
-        file:close()
-        return tonumber((value or ''):match('%d+'))
-    end
-
-    local rx_bytes = read_stat(rx_path)
-    local tx_bytes = read_stat(tx_path)
+    local rx_bytes = read_net_stat(rx_path)
+    local tx_bytes = read_net_stat(tx_path)
     if rx_bytes ~= nil then
         ret.rx_bytes = rx_bytes
     end
