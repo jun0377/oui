@@ -1,0 +1,12 @@
+{
+    "/bootSet": {
+        "title": "BootSet",
+        "view": "bootset",
+        "index": 90,
+        "hidden": true,
+        "locales": {
+            "en": "Boot Settings",
+            "zh-CN": "启动设置"
+        }
+    }
+}

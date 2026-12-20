@@ -198,11 +198,12 @@ export default {
   },
   computed: {
     filteredMenus() {
+      const visibleMenus = this.visibleMenus(this.menus)
       const keyword = this.menuKeyword.trim().toLowerCase()
       if (!keyword)
-        return this.menus
+        return visibleMenus
 
-      return this.filterMenus(this.menus, keyword)
+      return this.filterMenus(visibleMenus, keyword)
     },
     pageTitle() {
       const path = this.$route.path
@@ -367,6 +368,28 @@ export default {
       }).catch(() => {
         this.mgmtAddrChecking = false
       })
+    },
+    // 过滤隐藏菜单, 隐藏菜单仅用于注册路由, 不在侧栏展示
+    visibleMenus(menus) {
+      return menus.reduce((result, menu) => {
+        if (menu.hidden)
+          return result
+
+        if (Array.isArray(menu.children)) {
+          const children = this.visibleMenus(menu.children)
+          if (!children.length)
+            return result
+
+          result.push({
+            ...menu,
+            children
+          })
+        } else {
+          result.push(menu)
+        }
+
+        return result
+      }, [])
     },
     filterMenus(menus, keyword) {
       return menus.reduce((result, menu) => {

@@ -7,26 +7,6 @@
       </div>
     </div>
 
-    <section class="oui-section home-announcements">
-      <div class="oui-section-header">
-        <span class="oui-section-title">服务器公告</span>
-        <span class="oui-muted">{{ announcements.length }}</span>
-      </div>
-      <div class="oui-section-body">
-        <ul v-if="announcements.length" class="home-announcement-list">
-          <li
-            v-for="item in announcements"
-            :key="item.id || (item.created_at + '-' + item.content)"
-            class="home-announcement-item"
-          >
-            <span class="home-announcement-time">{{ formatAnnouncementTime(item.created_at) }}</span>
-            <span class="home-announcement-content">{{ item.content }}</span>
-          </li>
-        </ul>
-        <div v-else class="home-announcement-empty">暂无公告</div>
-      </div>
-    </section>
-
     <div class="home-top-grid">
       <section class="oui-section home-workmode">
         <div class="oui-section-header">
@@ -179,6 +159,26 @@
         </div>
       </section>
     </div>
+
+    <section class="oui-section home-announcements">
+      <div class="oui-section-header">
+        <span class="oui-section-title">服务器公告</span>
+        <span class="oui-muted">{{ announcements.length }}</span>
+      </div>
+      <div class="oui-section-body">
+        <ul v-if="announcements.length" class="home-announcement-list">
+          <li
+            v-for="item in announcements"
+            :key="item.id || (item.created_at + '-' + item.content)"
+            class="home-announcement-item"
+          >
+            <span class="home-announcement-time">{{ formatAnnouncementTime(item.created_at) }}</span>
+            <span class="home-announcement-content">{{ item.content }}</span>
+          </li>
+        </ul>
+        <div v-else class="home-announcement-empty">暂无公告</div>
+      </div>
+    </section>
   </div>
 </template>
 
