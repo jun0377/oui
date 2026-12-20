@@ -42,6 +42,26 @@
 
           <section class="oui-section">
             <div class="oui-section-header">
+              <span class="oui-section-title">{{ $t('服务器公告') }}</span>
+              <span class="oui-muted">{{ announcements.length }}</span>
+            </div>
+            <div class="oui-section-body">
+              <ul v-if="announcements.length" class="announce-list notice-list">
+                <li
+                  v-for="item in announcements"
+                  :key="item.id || (item.created_at + '-' + item.content)"
+                  class="announce-item notice-item"
+                >
+                  <span class="announce-date oui-mono">{{ formatAnnouncementTime(item.created_at) }}</span>
+                  <span class="announce-text notice-content">{{ item.content }}</span>
+                </li>
+              </ul>
+              <div v-else class="announce-empty">{{ $t('暂无公告') }}</div>
+            </div>
+          </section>
+
+          <section class="oui-section">
+            <div class="oui-section-header">
               <span class="oui-section-title">{{ $t('服务器控制日志') }}</span>
               <span class="oui-muted">{{ commandLogs.length }}</span>
             </div>
@@ -188,6 +208,8 @@ export default {
       },
       // 需与 mqtt-client 脚本 normalize_uint(interval, 30, 5, 80) 的范围一致
       intervalOptions: [5, 10, 15, 30, 60],
+      // 服务器通过 MQTT 同步的公告(来自 /etc/oui-announcements.json)
+      announcements: [],
       // 服务器通过 MQTT 下发的控制指令历史(来自 /opt/db/mqtt-commands.db)
       commandLogs: [],
       commandTimer: null,
@@ -216,6 +238,7 @@ export default {
         if (tab === 'overview') {
           this.fetchStatus()
           this.fetchCommands()
+          this.fetchAnnouncements()
           this.startCommandPolling()
         } else {
           this.stopCommandPolling()
@@ -251,8 +274,34 @@ export default {
     refresh() {
       this.fetchConfig()
       this.fetchStatus()
+      this.fetchAnnouncements()
       this.fetchCommands()
       this.fetchLogs()
+    },
+    // 读取服务器公告(按发布时间倒序)
+    fetchAnnouncements() {
+      return this.$oui.call('mqtt', 'get_announcements').then(result => {
+        const list = result && Array.isArray(result.items) ? result.items : []
+        this.announcements = list
+          .map(item => ({
+            id: item && item.id ? String(item.id) : '',
+            content: item && item.content ? String(item.content) : '',
+            created_at: Number(item && item.created_at) || 0
+          }))
+          .filter(item => item.content)
+      }).catch(() => {
+        this.announcements = []
+      })
+    },
+    // 公告发布时间: 秒级时间戳格式化为本地时间
+    formatAnnouncementTime(timestamp) {
+      const value = Number(timestamp)
+      if (!Number.isFinite(value) || value <= 0) {
+        return ''
+      }
+      const date = new Date(value * 1000)
+      const pad = n => String(n).padStart(2, '0')
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
     },
     fetchConfig() {
       return this.$oui.call('mqtt', 'get_config').then(cfg => {
@@ -342,6 +391,7 @@ export default {
       this.stopCommandPolling()
       this.commandTimer = setInterval(() => {
         if (this.activeTab === 'overview') {
+          this.fetchAnnouncements()
           this.fetchCommands()
         }
       }, 5000)
@@ -532,6 +582,15 @@ export default {
   overflow: hidden;
   text-overflow: ellipsis;
   overflow-wrap: normal;
+}
+
+/* 公告行: 时间与正文顶部对齐, 保留换行 */
+.notice-item {
+  align-items: flex-start;
+}
+
+.notice-content {
+  white-space: pre-wrap;
 }
 
 /* 收到指令行弱化, 执行结果行突出 */

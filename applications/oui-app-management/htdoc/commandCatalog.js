@@ -213,6 +213,14 @@ export function describeCommand(item, t) {
       range
     })
   }
+  case 'announcement_set': {
+    // 设备端控制历史会截断过长的参数, 解析不到时只展示通用描述
+    const count = params && Array.isArray(params.items) ? params.items.length : null
+    if (count === null) {
+      return t('同步服务器公告')
+    }
+    return t('同步服务器公告（{count} 条）', { count })
+  }
   case 'reboot':
     return t('重启设备')
   case 'ping':

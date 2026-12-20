@@ -410,4 +410,47 @@ function M.get_commands(params)
     return rows
 end
 
+-- 服务器公告文件, 由 MQTT 动作 announcement_set 写入
+local ANNOUNCEMENT_FILE = '/etc/oui-announcements.json'
+local ANNOUNCEMENT_MAX = 10
+
+-- 读取服务器公告(按发布时间倒序), 文件不存在或损坏时返回空列表
+function M.get_announcements()
+    local file = io.open(ANNOUNCEMENT_FILE, 'r')
+    if not file then
+        return { items = {} }
+    end
+    local data = file:read('*a') or ''
+    file:close()
+
+    local ok, decoded = pcall(cjson.decode, data)
+    if not ok or type(decoded) ~= 'table' or type(decoded.items) ~= 'table' then
+        return { items = {} }
+    end
+
+    local items = {}
+    for _, item in ipairs(decoded.items) do
+        if #items >= ANNOUNCEMENT_MAX then
+            break
+        end
+        if type(item) == 'table' then
+            local content = trim(item.content)
+            if content ~= '' then
+                items[#items + 1] = {
+                    id = tostring(item.id or ''),
+                    content = content,
+                    created_at = tonumber(item.created_at) or 0
+                }
+            end
+        end
+    end
+    table.sort(items, function(a, b)
+        if a.created_at == b.created_at then
+            return a.id > b.id
+        end
+        return a.created_at > b.created_at
+    end)
+    return { items = items }
+end
+
 return M

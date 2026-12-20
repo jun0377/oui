@@ -58,10 +58,6 @@
               <span class="aggregate-status-label">{{ $t('服务器版本') }}</span>
               <span class="aggregate-status-value">{{ serverStatus.version || '-' }}</span>
             </div>
-            <div class="aggregate-status-row">
-              <span class="aggregate-status-label">{{ $t('服务器公告') }}</span>
-              <span class="aggregate-status-value">{{ serverStatus.notice || '-' }}</span>
-            </div>
           </div>
         </div>
       </div>
@@ -93,8 +89,7 @@ export default {
         connected: false,
         rtt: 0,
         location: '',
-        version: '',
-        notice: ''
+        version: ''
       },
       hasUnsavedChanges: false,
       isEditing: false,
@@ -103,7 +98,11 @@ export default {
       // 保存按钮的加载态, 避免保存过程中重复点击
       saving: false,
       pollTimer: null,
+      settleTimer: null,
+      statusSettling: false,
       pollIntervalMs: 5000,
+      fastPollIntervalMs: 1000,
+      fastPollDurationMs: 15000,
       rules: {
         ip: [
           { required: true, message: this.$t('服务器IP不能为空'), trigger: 'blur' },
@@ -165,21 +164,53 @@ export default {
     stopAll() {
       this.stopped = true
       this.stopPolling()
+      if (this.settleTimer) {
+        clearTimeout(this.settleTimer)
+        this.settleTimer = null
+      }
+      this.statusSettling = false
     },
-    startPolling() {
+    startPolling(intervalMs = this.pollIntervalMs) {
       if (this.stopped)
         return
       this.stopPolling()
       this.pollTimer = setTimeout(async() => {
         await this.refreshOnce()
-        this.startPolling()
-      }, this.pollIntervalMs)
+        if (this.stopped)
+          return
+        const nextInterval = this.statusSettling && !this.serverStatus.connected
+          ? this.fastPollIntervalMs
+          : this.pollIntervalMs
+        this.startPolling(nextInterval)
+      }, intervalMs)
     },
     stopPolling() {
       if (this.pollTimer) {
         clearTimeout(this.pollTimer)
         this.pollTimer = null
       }
+    },
+    finishSettling() {
+      if (!this.statusSettling)
+        return
+      this.statusSettling = false
+      if (this.settleTimer) {
+        clearTimeout(this.settleTimer)
+        this.settleTimer = null
+      }
+    },
+    startFastStatusPolling() {
+      if (this.stopped)
+        return
+      this.statusSettling = true
+      if (this.settleTimer)
+        clearTimeout(this.settleTimer)
+      this.settleTimer = setTimeout(() => {
+        this.settleTimer = null
+        this.statusSettling = false
+      }, this.fastPollDurationMs)
+      this.fetchServerStatus()
+      this.startPolling(this.fastPollIntervalMs)
     },
     // 获取服务器配置信息
     fetchServerConfig() {
@@ -204,7 +235,6 @@ export default {
     fetchStaticInfo() {
       this.fetchServerNode()
       this.fetchServerVersion()
-      this.fetchServerAnnourcement()
     },
     async refreshOnce() {
       if (this.stopped || this.isEditing || this.hasUnsavedChanges)
@@ -245,7 +275,7 @@ export default {
             message: this.$t('保存成功'),
             type: 'success'
           })
-          this.fetchServerStatus()
+          this.startFastStatusPolling()
         } finally {
           this.saving = false
         }
@@ -293,15 +323,6 @@ export default {
         }
       }).catch(() => {})
     },
-    fetchServerAnnourcement() {
-      this.$oui.call('serverManager', 'getServerAnnourcement').then(annourcement => {
-        if (this.stopped)
-          return
-        if (annourcement) {
-          this.serverStatus.notice = annourcement
-        }
-      }).catch(() => {})
-    },
     // 获取tun口rtt
     fetchServerRTT() {
       return this.withTimeout(this.$oui.call('serverManager', 'getHostRtt'), 5000, 'getHostRtt').then(state => {
@@ -334,6 +355,7 @@ export default {
         }
         this.serverStatus.connected = true
         this.serverStatus.rtt = parseInt(state.rtt_ms)
+        this.finishSettling()
       }).catch(() => {
         if (this.stopped)
           return
@@ -353,16 +375,22 @@ export default {
       }
     },
     getConnectionStatusText() {
+      if (this.statusSettling && !this.serverStatus.connected)
+        return this.$t('检测中')
       if (!this.serverStatus.checked)
         return this.$t('检测中')
       return this.serverStatus.connected ? this.$t('已连接') : this.$t('未连接')
     },
     getRttText() {
+      if (this.statusSettling && !this.serverStatus.connected)
+        return this.$t('检测中')
       if (!this.serverStatus.checked)
         return this.$t('检测中')
       return `${this.serverStatus.rtt} ms`
     },
     getRttTagType(rtt) {
+      if (this.statusSettling && !this.serverStatus.connected)
+        return 'warning'
       if (!this.serverStatus.checked)
         return 'warning'
       if (rtt < 50) {
@@ -376,6 +404,8 @@ export default {
       }
     },
     getStatusTagType() {
+      if (this.statusSettling && !this.serverStatus.connected)
+        return 'warning'
       if (!this.serverStatus.checked)
         return 'warning'
       return this.serverStatus.connected ? 'success' : 'danger'

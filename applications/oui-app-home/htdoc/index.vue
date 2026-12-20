@@ -7,6 +7,26 @@
       </div>
     </div>
 
+    <section class="oui-section home-announcements">
+      <div class="oui-section-header">
+        <span class="oui-section-title">服务器公告</span>
+        <span class="oui-muted">{{ announcements.length }}</span>
+      </div>
+      <div class="oui-section-body">
+        <ul v-if="announcements.length" class="home-announcement-list">
+          <li
+            v-for="item in announcements"
+            :key="item.id || (item.created_at + '-' + item.content)"
+            class="home-announcement-item"
+          >
+            <span class="home-announcement-time">{{ formatAnnouncementTime(item.created_at) }}</span>
+            <span class="home-announcement-content">{{ item.content }}</span>
+          </li>
+        </ul>
+        <div v-else class="home-announcement-empty">暂无公告</div>
+      </div>
+    </section>
+
     <div class="home-top-grid">
       <section class="oui-section home-workmode">
         <div class="oui-section-header">
@@ -261,7 +281,9 @@ export default {
       serverIp: '',
       serverPort: null,
       // 管理平台连接状态, 来自 mqtt get_status
-      mqttStatus: null
+      mqttStatus: null,
+      // 服务器通过 MQTT 同步的公告(来自 /etc/oui-announcements.json)
+      announcements: []
     }
   },
   computed: {
@@ -947,6 +969,34 @@ export default {
         this.openvpnStatus = null
       })
     },
+    // 读取服务器公告(按发布时间倒序)
+    fetchAnnouncements() {
+      this.$oui.call('mqtt', 'get_announcements').then(result => {
+        if (this.stopped)
+          return
+        const list = result && Array.isArray(result.items) ? result.items : []
+        this.announcements = list
+          .map(item => ({
+            id: item && item.id ? String(item.id) : '',
+            content: item && item.content ? String(item.content) : '',
+            created_at: Number(item && item.created_at) || 0
+          }))
+          .filter(item => item.content)
+      }).catch(() => {
+        if (this.stopped)
+          return
+        this.announcements = []
+      })
+    },
+    // 公告发布时间: 秒级时间戳格式化为本地时间
+    formatAnnouncementTime(timestamp) {
+      const value = Number(timestamp)
+      if (!Number.isFinite(value) || value <= 0)
+        return ''
+      const date = new Date(value * 1000)
+      const pad = n => String(n).padStart(2, '0')
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+    },
     // 采集资源使用历史数据（用于sparkline曲线）
     collectUsageHistory() {
       const items = this.resourceUsageItems
@@ -1011,6 +1061,7 @@ export default {
     this.$timer.create('homeGetOpenVPNStatus', this.fetchOpenVPNStatus, { repeat: true, immediate: true, time: 5000 })
     this.$timer.create('homeGetMqttConfig', this.fetchMqttConfig, { repeat: true, immediate: true, time: 10000 })
     this.$timer.create('homeGetMqttStatus', this.fetchMqttStatus, { repeat: true, immediate: true, time: 5000 })
+    this.$timer.create('homeGetAnnouncements', this.fetchAnnouncements, { repeat: true, immediate: true, time: 5000 })
 
     this.updateCurrentTime()
     this.clockTimer = setInterval(this.updateCurrentTime, 1000)
@@ -1053,6 +1104,52 @@ export default {
 </script>
 
 <style scoped>
+.home-announcement-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-announcement-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--oui-space-3);
+  padding: var(--oui-space-2) 0;
+  border-bottom: 1px solid var(--el-border-color-extra-light);
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-body);
+  line-height: 1.5;
+}
+
+.home-announcement-item:first-child {
+  padding-top: 0;
+}
+
+.home-announcement-item:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.home-announcement-time {
+  flex-shrink: 0;
+  color: var(--oui-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-announcement-content {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.home-announcement-empty {
+  padding: var(--oui-space-4) 0;
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-body);
+  text-align: center;
+}
+
 .home-top-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

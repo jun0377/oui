@@ -46,6 +46,8 @@ end
 
 local PING_CACHE_DIR = '/tmp/oui_ping_cache'
 local PING_CACHE_TTL = 5
+local TRACKER_OVPN_FILE = '/tmp/tracker-ovpn/tracker-ovpn.json'
+local TRACKER_OVPN_FRESH_SECONDS = 15
 
 local function get_ping_default_state()
     return {reachable = false, rtt_ms = 0, pkt_loss = 0}
@@ -350,37 +352,141 @@ function M.getHostRtt()
     return ping(nil, server)
 end
 
+local function get_active_vpn_device()
+    local c = uci.cursor()
+    local vpn = c:get('openmptcprouter', 'settings', 'vpn')
+    if vpn == 'selfvpn' then
+        return c:get('selfvpn', 'selfvpn', 'interface') or 'stun'
+    elseif vpn == 'mqvpn' then
+        return c:get('mqvpn', 'interface', 'tun_name') or 'mqvpn0'
+    elseif vpn == 'openvpn' then
+        return c:get('openvpn', 'omr', 'dev') or 'tun0'
+    end
+    return nil
+end
+
+local function parse_route_via(output, device)
+    for line in tostring(output or ''):gmatch('[^\r\n]+') do
+        local via, dev = line:match('via%s+([%d%.]+)%s+dev%s+(%S+)')
+        if via and (not dev or dev == device) then
+            return via
+        end
+        if not via then
+            via = line:match('via%s+([%d%.]+)')
+            if via then
+                return via
+            end
+        end
+    end
+    return nil
+end
+
+local function get_vpn_gateway(device)
+    local gateway = parse_route_via(exec('ip -4 route show table 1500 default 2>/dev/null'), device)
+    if gateway then
+        return gateway
+    end
+    gateway = parse_route_via(exec('ip -4 route show default dev ' .. device .. ' 2>/dev/null'), device)
+    if gateway then
+        return gateway
+    end
+    return parse_route_via(exec('ip -4 route show dev ' .. device .. ' 2>/dev/null'), device)
+end
+
+local function probe_vpn_direct()
+    local device = get_active_vpn_device()
+    if not device or device == '' then
+        return nil
+    end
+    device = tostring(device):gsub('[^%w_%.%-]', '')
+    if device == '' then
+        return nil
+    end
+
+    local state_file = io.open('/sys/class/net/' .. device .. '/operstate', 'r')
+    if not state_file then
+        return nil
+    end
+    state_file:close()
+
+    local gateway = get_vpn_gateway(device)
+    if not gateway or not gateway:match('^%d+%.%d+%.%d+%.%d+$') then
+        return nil
+    end
+
+    local output = tostring(exec(string.format('ping -B -I %s -c 1 -w 1 %s 2>&1', device, gateway)) or '')
+    local lower = output:lower()
+    if lower:find('unrecognized option') or lower:find('invalid option') or lower:find('usage:') then
+        output = tostring(exec(string.format('ping -I %s -c 1 -w 1 %s 2>&1', device, gateway)) or '')
+    end
+
+    local rtt_text = output:match('time[=<]([%d%.]+)')
+    local rtt_ms = rtt_text and tonumber(rtt_text) or nil
+    if not rtt_ms then
+        local avg_text = output:match('rtt[^=]*=%s*[%d%.]+/([%d%.]+)/')
+        rtt_ms = avg_text and tonumber(avg_text) or nil
+    end
+    if rtt_ms then
+        return {
+            reachable = true,
+            rtt_ms = math.floor(rtt_ms + 0.5),
+            pkt_loss = 0,
+        }
+    end
+    return {reachable = false, rtt_ms = 0, pkt_loss = 100}
+end
+
 -- 获取VPN隧道的连通性，比较耗时，需要在vue中异步获取
 function M.getVPNrtt()
-    
-    log.info('getVPNrtt from /tmp/tracker-ovpn/tracker-ovpn.json')
+    log.info('getVPNrtt from ' .. TRACKER_OVPN_FILE)
 
     local state = {reachable = false, rtt_ms = 0, pkt_loss = 0}
 
     -- 从 omr-tracker 保存的 JSON 文件中读取 omrvpn 探测结果
-    local json_file = '/tmp/tracker-ovpn/tracker-ovpn.json'
+    local status = tostring(exec("jsonfilter -i " .. TRACKER_OVPN_FILE .. " -e '@.status' 2>/dev/null") or '')
+    status = status:gsub("[\r\n]", "")
+    local tracker_ok = false
+    local tracker_fresh = false
 
-    local status = exec("jsonfilter -i " .. json_file .. " -e '@.status' 2>/dev/null")
-    if nil == status or status == "" then
+    if status ~= "" then
+        local ts_text = tostring(exec("jsonfilter -i " .. TRACKER_OVPN_FILE .. " -e '@.ts' 2>/dev/null") or '')
+        ts_text = ts_text:gsub("[\r\n]", "")
+        local ts = tonumber(ts_text)
+        local now = os.time()
+        tracker_fresh = ts ~= nil and (now - ts) >= 0 and (now - ts) <= TRACKER_OVPN_FRESH_SECONDS
+
+        local latency = tostring(exec("jsonfilter -i " .. TRACKER_OVPN_FILE .. " -e '@.latency' 2>/dev/null") or '')
+        latency = latency:gsub("[\r\n]", "")
+        if latency ~= "" then
+            state.rtt_ms = tonumber(latency) or 0
+        end
+
+        local loss = tostring(exec("jsonfilter -i " .. TRACKER_OVPN_FILE .. " -e '@.loss' 2>/dev/null") or '')
+        loss = loss:gsub("[\r\n]", "")
+        if loss ~= "" then
+            state.pkt_loss = tonumber(loss) or 0
+        end
+
+        tracker_ok = (status == "OK")
+    else
         log.warn('tracker-ovpn.json not available')
+    end
+
+    if tracker_ok and tracker_fresh then
+        state.reachable = true
+        log.info('getVPNrtt tracker: reachable = ', state.reachable, ' rtt_ms = ', state.rtt_ms, ' pkt_loss = ', state.pkt_loss)
         return state
     end
-    status = status:gsub("[\r\n]", "")
 
-    local latency = exec("jsonfilter -i " .. json_file .. " -e '@.latency' 2>/dev/null")
-    if latency then
-        latency = latency:gsub("[\r\n]", "")
-        state.rtt_ms = tonumber(latency) or 0
+    -- tracker 尚未刷新、文件过期或状态为 ERROR 时，直接探测当前隧道网关，避免网页状态滞后
+    local direct = probe_vpn_direct()
+    if direct and direct.reachable then
+        log.info('getVPNrtt direct probe: reachable = true rtt_ms = ', direct.rtt_ms)
+        return direct
     end
 
-    local loss = exec("jsonfilter -i " .. json_file .. " -e '@.loss' 2>/dev/null")
-    if loss then
-        loss = loss:gsub("[\r\n]", "")
-        state.pkt_loss = tonumber(loss) or 0
-    end
-
-    state.reachable = (status == "OK")
-
+    state.rtt_ms = 0
+    state.pkt_loss = 0
     log.info('reachable = ', state.reachable, ' rtt_ms = ', state.rtt_ms, ' pkt_loss = ', state.pkt_loss)
     return state
 end
@@ -432,20 +538,6 @@ function M.getServerVersion()
     file:close()
 
     return version
-end
-
--- 获取服务器公告信息
-function M.getServerAnnourcement()
-    local file = io.open('/etc/vps_annourcement', 'r')
-    if not file then
-        log.error('/etc/vps_annourcementn not exist!')
-        return 'none'
-    end
-
-    local annourcement = file:read('*a')
-    file:close()
-
-    return annourcement
 end
 
 return M
