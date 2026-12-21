@@ -114,6 +114,15 @@ local function sync_aggregate_server_ip(server_ip)
         shell_quote(server_ip)))
 end
 
+-- 读取 /etc/config/port 中的端口配置, 缺失或非法时返回默认值
+local function port_option(section, default)
+    local value = tonumber(trim(exec('uci -q get port.' .. section .. '.port 2>/dev/null')))
+    if value and value >= 1 and value <= 65535 then
+        return value
+    end
+    return default
+end
+
 -- 组网服务器地址(easytier.@easytier[0].peeradd)未设置时同步为管理平台地址
 local function sync_relay_server_ip(server_ip)
     local current = trim(exec('uci -q get easytier.@easytier[0].peeradd 2>/dev/null'))
@@ -127,6 +136,7 @@ local function sync_relay_server_ip(server_ip)
     if host:find(':', 1, true) then
         host = '[' .. host .. ']'
     end
+    local relay_port = port_option('relay', 65010)
     exec(string.format(
         'uci -q delete easytier.@easytier[0].peeradd >/dev/null 2>&1; '
         .. 'uci -q add_list easytier.@easytier[0].peeradd=%s >/dev/null 2>&1; '
@@ -134,8 +144,8 @@ local function sync_relay_server_ip(server_ip)
         .. 'uci -q commit easytier >/dev/null 2>&1; '
         .. '[ ! -x /etc/hotplug.d/iface/99-easytier-route ] || '
         .. '/etc/hotplug.d/iface/99-easytier-route --sync-relay-routes >/dev/null 2>&1',
-        shell_quote('tcp://' .. host .. ':65010'),
-        shell_quote('udp://' .. host .. ':65010')))
+        shell_quote('tcp://' .. host .. ':' .. tostring(relay_port)),
+        shell_quote('udp://' .. host .. ':' .. tostring(relay_port))))
 end
 
 -- eco.uci 的 get 可能返回多个值, 直接 tonumber 会把第二个返回值当成进制参数,
@@ -190,10 +200,10 @@ function M.get_config()
     return {
         -- 管理接口地址, 页面可编辑
         server_ip = trim(c:get(UCI_PKG, UCI_SEC, 'server_ip')),
-        server_port = get_uint_option(c, 'server_port', 0),
+        server_port = port_option('api', get_uint_option(c, 'server_port', 0)),
         -- MQTT broker 地址, 由服务器下发, 页面只读展示
         host = trim(c:get(UCI_PKG, UCI_SEC, 'host')),
-        port = get_uint_option(c, 'port', 65521),
+        port = port_option('mqtt', get_uint_option(c, 'port', 65521)),
         interval = get_uint_option(c, 'interval', 30),
         telemetry_interval = get_uint_option(c, 'telemetry_interval', 300),
         sn = sn,
@@ -226,12 +236,22 @@ function M.save_config(params)
     local c = uci.cursor()
 
     c:set(UCI_PKG, UCI_SEC, 'server_ip', server_ip)
-    c:set(UCI_PKG, UCI_SEC, 'server_port', tostring(server_port))
     c:set(UCI_PKG, UCI_SEC, 'interval', tostring(interval))
     c:set(UCI_PKG, UCI_SEC, 'enable', enable and '1' or '0')
 
     if not c:commit(UCI_PKG) then
         return -1
+    end
+
+    -- 管理平台端口统一写入 /etc/config/port, 由端口服务应用并重启相关服务
+    local current_port = port_option('api', 0)
+    if current_port ~= server_port then
+        if trim(exec('uci -q get port.api 2>/dev/null')) == '' then
+            exec('uci -q set port.api=client >/dev/null 2>&1')
+        end
+        exec(string.format(
+            'uci -q set port.api.port=%s >/dev/null 2>&1; uci -q commit port >/dev/null 2>&1',
+            shell_quote(tostring(server_port))))
     end
 
     -- 管理平台地址设置后, 聚合服务器IP/组网服务器IP尚未设置时同步为该地址

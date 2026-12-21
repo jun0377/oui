@@ -256,10 +256,18 @@ function M.getServerIP()
     return c:get('openmptcprouter', 'vps', 'ip')
 end
 
--- uci get openmptcprouter.vps.port
-function M.getServerPort()
+-- 读取管理 API 端口: 优先 /etc/config/port, 回退旧配置
+local function get_vps_port()
+    local port = trim(exec('uci -q get port.vps_api.port 2>/dev/null'))
+    if port ~= '' then
+        return port
+    end
     local c = uci.cursor()
     return c:get('openmptcprouter', 'vps', 'port')
+end
+
+function M.getServerPort()
+    return get_vps_port()
 end
 
 -- 获取聚合模式配置: 服务器IP/端口 + 传输模式(仅 mqvpn->udp, 其余默认 tcp)
@@ -269,7 +277,7 @@ function M.getAggregateConfig()
 
     return {
         ip = c:get('openmptcprouter', 'vps', 'ip') or '',
-        port = tonumber(c:get('openmptcprouter', 'vps', 'port')) or 0,
+        port = tonumber(get_vps_port()) or 0,
         -- 默认使用 TCP: 只有 mqvpn 是 UDP, 未配置时也按 TCP(selfvpn) 处理
         transport = (vpn == 'mqvpn') and 'udp' or 'tcp'
     }
@@ -332,6 +340,14 @@ function M.applyAggregateConfig(params)
     if not mode_committed or not vps_committed then
         log.error('commit failed, mode=', tostring(mode_committed), ' vps=', tostring(vps_committed))
         return -1
+    end
+
+    -- VPS 管理 API 端口统一保存在 /etc/config/port
+    local cur_port_cfg = trim(exec('uci -q get port.vps_api.port 2>/dev/null'))
+    if cur_port_cfg ~= tostring(server_port) then
+        exec(string.format(
+            'uci -q set port.vps_api.port=%s >/dev/null 2>&1; uci -q commit port >/dev/null 2>&1',
+            tostring(server_port)))
     end
 
     -- 配置变化后由 openmptcprouter-vps 重新下发配置并重启相关服务
