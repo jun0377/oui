@@ -14,7 +14,13 @@
     <el-tabs v-model="activeTab" class="relay-tabs">
       <!-- 概览 -->
       <el-tab-pane label="概览" name="overview">
-        <div class="relay-tab-body">
+        <div v-if="!overviewLoaded" class="relay-tab-body">
+          <section class="oui-section relay-loading">
+            <span class="relay-spinner" aria-hidden="true"></span>
+            <div class="relay-loading-text">正在获取组网状态…</div>
+          </section>
+        </div>
+        <div v-else class="relay-tab-body">
           <div class="summary-row">
             <section v-for="item in summaryItems" :key="item.key" class="oui-section summary-card">
               <div class="summary-label">{{ item.label }}</div>
@@ -287,6 +293,7 @@ export default {
       refreshTimer: null,
       settingsTimer: null,
       resizeObserver: null,
+      overviewLoaded: false,
       overviewLoading: false,
       settingsLoading: false
     }
@@ -510,6 +517,7 @@ export default {
         this.topologyLinks = []
       }).finally(() => {
         this.overviewLoading = false
+        this.overviewLoaded = true
       })
     },
     fetchSettings() {
@@ -805,6 +813,36 @@ export default {
   color: var(--oui-text-3);
   font-size: 11px;
   text-overflow: ellipsis;
+}
+
+/* ---- 首次加载 ---- */
+.relay-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 320px;
+}
+
+.relay-spinner {
+  width: 34px;
+  height: 34px;
+  border: 3px solid var(--el-color-primary-light-8);
+  border-top-color: var(--el-color-primary);
+  border-radius: 50%;
+  animation: relay-spin 0.8s linear infinite;
+}
+
+.relay-loading-text {
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+}
+
+@keyframes relay-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ---- 组网结构图 ---- */
