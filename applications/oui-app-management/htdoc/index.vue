@@ -202,7 +202,7 @@ export default {
       },
       settings: {
         serverAddr: '',
-        serverPort: 443,
+        serverPort: 65333,
         interval: 30,
         enable: true
       },
@@ -309,7 +309,7 @@ export default {
           return
         }
         this.settings.serverAddr = cfg.server_ip || ''
-        this.settings.serverPort = cfg.server_port || 443
+        this.settings.serverPort = cfg.server_port || 65333
         // 配置值不在预设选项里时补进去, 保证当前值可见
         const interval = cfg.interval || 30
         if (!this.intervalOptions.includes(interval)) {
@@ -319,7 +319,7 @@ export default {
         this.settings.interval = interval
         this.settings.enable = cfg.enable !== false
         this.overview.serverAddr = cfg.server_ip
-          ? `${cfg.server_ip}:${cfg.server_port || 443}`
+          ? `${cfg.server_ip}:${cfg.server_port || 65333}`
           : ''
       }).catch(() => {})
     },
