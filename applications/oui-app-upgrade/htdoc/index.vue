@@ -270,7 +270,8 @@ export default {
 
         this.$oui.reconnect().then(() => {
           loading.close()
-          this.$router.push('/login')
+          // 固件已更新, 需要整页刷新以加载新固件的前端资源, 避免旧页面 JS 继续运行
+          this.$router.replace('/login').finally(() => window.location.reload())
         })
       }).catch(() => {
         this.upgrading = false

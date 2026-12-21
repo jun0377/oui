@@ -36,7 +36,8 @@ export default {
 
           this.$oui.reconnect().then(() => {
             loading.close()
-            this.$router.push('/login')
+            // 设备已重启, 整页刷新以重新加载前端资源与状态
+            this.$router.replace('/login').finally(() => window.location.reload())
           })
         })
       })
