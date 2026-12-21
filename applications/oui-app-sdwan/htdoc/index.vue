@@ -75,6 +75,15 @@
                     class="link-line"
                     :class="{ offline: !link.online }"
                   />
+                  <g
+                    v-for="link in offlineTopologyLinks"
+                    :key="'x-' + link.key"
+                    class="link-x"
+                    :transform="`translate(${link.mx} ${link.my})`"
+                  >
+                    <line x1="-5" y1="-5" x2="5" y2="5" />
+                    <line x1="-5" y1="5" x2="5" y2="-5" />
+                  </g>
                 </svg>
 
                 <!-- 中继节点 -->
@@ -303,8 +312,24 @@ export default {
       const code = this.overview.status || 'stopped'
       return STATUS_META[code] || { label: '未知状态', className: 'is-muted' }
     },
+    relayPresent() {
+      const center = this.overview.center
+      // center 存在且 online 不为 false 表示路由/peer 中实际发现中继节点;
+      // 后端生成的离线占位节点(online=false)说明中继节点未在组网中出现
+      return !!(center && center.online !== false)
+    },
+    relayConnected() {
+      if (!this.overview.running || !this.overview.connected) return false
+      return this.relayPresent
+    },
+    statusHint() {
+      if (!this.overview.running) return '组网服务未运行'
+      if (!this.relayPresent) return '中继节点不存在'
+      if (!this.relayConnected) return '中继节点未连接'
+      return '组网服务运行中'
+    },
     relayOnline() {
-      return !!(this.overview.running && this.overview.connected)
+      return this.relayConnected
     },
     relayNode() {
       const center = this.overview.center
@@ -378,6 +403,9 @@ export default {
       }
       return list
     },
+    offlineTopologyLinks() {
+      return this.topologyLinks.filter(link => !link.online)
+    },
     summaryItems() {
       const meta = this.statusMeta
       const relay = this.relayNode
@@ -393,7 +421,7 @@ export default {
           label: '组网状态',
           value: meta.label,
           className: meta.className,
-          meta: this.overview.running ? '组网服务运行中' : '组网服务未运行'
+          meta: this.statusHint
         },
         {
           key: 'relay',
@@ -601,15 +629,19 @@ export default {
       const cy = centerRect.bottom - stageRect.top
       const children = stage.querySelectorAll('[data-topology-child]')
       const links = []
+      const relayOnline = this.relayOnline
       children.forEach((el, index) => {
         const rect = el.getBoundingClientRect()
         const x = rect.left + rect.width / 2 - stageRect.left
         const y = rect.top - stageRect.top
         const midY = cy + Math.max(18, (y - cy) / 2)
+        const online = relayOnline && el.dataset.online === '1'
         links.push({
           key: el.dataset.topologyChild || String(index),
-          online: el.dataset.online === '1',
-          d: `M ${cx.toFixed(1)} ${cy.toFixed(1)} C ${cx.toFixed(1)} ${midY.toFixed(1)}, ${x.toFixed(1)} ${midY.toFixed(1)}, ${x.toFixed(1)} ${y.toFixed(1)}`
+          online,
+          d: `M ${cx.toFixed(1)} ${cy.toFixed(1)} C ${cx.toFixed(1)} ${midY.toFixed(1)}, ${x.toFixed(1)} ${midY.toFixed(1)}, ${x.toFixed(1)} ${y.toFixed(1)}`,
+          mx: Number(((cx + x) / 2).toFixed(1)),
+          my: Number(((cy + y + 6 * midY) / 8).toFixed(1))
         })
       })
       this.stageWidth = Math.round(stageRect.width)
@@ -928,6 +960,12 @@ export default {
   animation: none;
 }
 
+.link-x line {
+  stroke: var(--el-color-danger);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
 @keyframes relay-link-flow {
   to {
     stroke-dashoffset: -28;
@@ -958,8 +996,27 @@ export default {
 }
 
 .topology-card.offline {
+  border-color: var(--el-border-color-lighter);
   border-style: dashed;
+  background: var(--el-fill-color-light);
+  box-shadow: none;
   opacity: 0.78;
+}
+
+.topology-card.offline .node-avatar,
+.topology-card.offline .node-avatar.relay-avatar,
+.topology-card.offline .node-avatar.self {
+  background: var(--el-fill-color-dark);
+  color: var(--el-color-info);
+}
+
+.topology-card.offline .node-name,
+.topology-card.offline .topology-field b {
+  color: var(--el-color-info);
+}
+
+.topology-card.offline .topology-fields {
+  border-top-color: var(--el-border-color-lighter);
 }
 
 .topology-card-head {
