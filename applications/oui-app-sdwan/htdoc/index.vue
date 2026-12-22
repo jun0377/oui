@@ -3,7 +3,6 @@
     <div class="oui-page-header">
       <div class="oui-page-heading">
         <h1 class="oui-page-title">中继组网</h1>
-        <div class="oui-page-desc">查看本机组网状态、发现节点与组网拓扑</div>
       </div>
       <div class="oui-page-actions">
         <span v-if="overview.checked_at" class="oui-muted relay-updated">刷新于 {{ formatTime(overview.checked_at) }}</span>
@@ -726,25 +725,10 @@ export default {
 }
 
 .scroll-inner {
-  display: inline-block;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  will-change: transform;
-}
-
-.scroll-wrap.is-overflow .scroll-inner {
-  animation: relay-text-scroll var(--scroll-duration, 5s) ease-in-out infinite alternate;
-}
-
-@keyframes relay-text-scroll {
-  0%,
-  12% {
-    transform: translateX(0);
-  }
-
-  88%,
-  100% {
-    transform: translateX(var(--scroll-distance, 0));
-  }
 }
 
 /* ---- 概览摘要卡片 ---- */
@@ -929,8 +913,6 @@ export default {
   min-height: 330px;
   padding: 28px 18px 30px;
   box-sizing: border-box;
-  background-image: radial-gradient(var(--oui-border-color) 1px, transparent 1px);
-  background-size: 18px 18px;
 }
 
 .topology-lines {
@@ -945,31 +927,26 @@ export default {
 
 .link-line {
   fill: none;
-  stroke: var(--el-color-primary);
-  stroke-width: 2;
+  stroke: var(--oui-border-color);
+  stroke-width: 1.5;
   stroke-linecap: round;
-  stroke-dasharray: 8 6;
-  opacity: 0.65;
-  animation: relay-link-flow 1.2s linear infinite;
+  opacity: 0.9;
+}
+
+.link-line:not(.offline) {
+  stroke: var(--el-color-primary-light-5);
 }
 
 .link-line.offline {
-  stroke: var(--el-color-info-light-5);
-  stroke-dasharray: 3 6;
-  opacity: 0.45;
-  animation: none;
+  stroke: var(--el-border-color);
+  stroke-dasharray: 3 5;
+  opacity: 0.8;
 }
 
 .link-x line {
   stroke: var(--el-color-danger);
   stroke-width: 2;
   stroke-linecap: round;
-}
-
-@keyframes relay-link-flow {
-  to {
-    stroke-dashoffset: -28;
-  }
 }
 
 .topology-card {
@@ -979,16 +956,13 @@ export default {
   width: 250px;
   padding: 14px 16px;
   border: 1px solid var(--oui-border-color);
-  border-radius: 12px;
+  border-radius: var(--oui-radius-card);
   background: var(--oui-card-bg);
-  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
-  transition: border-color 0.2s, box-shadow 0.2s;
 }
 
 .relay-node {
   width: 270px;
   border-color: var(--el-color-primary-light-5);
-  box-shadow: 0 0 0 1px var(--el-color-primary-light-7), 0 4px 14px rgba(99, 102, 241, 0.12);
 }
 
 .child-node.is-self {
@@ -1040,11 +1014,11 @@ export default {
   justify-content: center;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
-  background: var(--el-color-primary-light-9);
+  border-radius: var(--oui-radius);
+  background: var(--el-fill-color-light);
   color: var(--el-color-primary);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
   white-space: nowrap;
 }

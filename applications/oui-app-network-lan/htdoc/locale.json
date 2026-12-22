@@ -1,8 +1,4 @@
 {
-  "en": {
-    "hello": "hello world!"
-  },
-  "zh-CN": {
-    "hello": "你好世界！"
-  }
+  "en": {},
+  "zh-CN": {}
 }

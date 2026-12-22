@@ -28,7 +28,7 @@
               <div class="boot-step-head">
                 <div class="boot-step-heading">
                   <div class="boot-step-title">直连模式启动</div>
-                  <div class="boot-step-desc">开机后立即进入直连模式并开始探测，同时仅设置 SIM 4 / SIM 5 的链路指标与探测时长</div>
+                  <div class="boot-step-desc">开机进入直连模式并开始探测，仅对 SIM 4 / SIM 5 设置阈值</div>
                 </div>
                 <el-tag size="small" type="primary" effect="plain" round>初始模式</el-tag>
               </div>
@@ -63,7 +63,7 @@
                     />
                     <span class="probe-time-suffix">秒</span>
                   </div>
-                  <div class="config-item-hint">开机后在直连模式下立即开始探测，持续该时长后根据探测结果决定模式</div>
+                  <div class="config-item-hint">持续探测该时长后，按结果决定是否保持直连</div>
                 </div>
               </div>
 
@@ -193,7 +193,7 @@
               <div class="boot-step-head">
                 <div class="boot-step-heading">
                   <div class="boot-step-title">执行链路探测</div>
-                  <div class="boot-step-desc">开机进入直连模式后立即开始，按步骤 1 设置的时长与指标阈值对已启用的 SIM 卡持续探测</div>
+                  <div class="boot-step-desc">按步骤 1 的时长与阈值探测已启用的 SIM 卡</div>
                 </div>
                 <span class="step-tag">自动探测</span>
               </div>
@@ -234,7 +234,7 @@
               <div class="boot-step-head">
                 <div class="boot-step-heading">
                   <div class="boot-step-title">结果判定</div>
-                  <div class="boot-step-desc">探测结束后，根据不同的探测结果决定保持直连模式还是切换到聚合模式</div>
+                  <div class="boot-step-desc">按探测结果保持直连或切换聚合模式</div>
                 </div>
                 <span class="step-tag">自动切换</span>
               </div>
@@ -397,7 +397,7 @@ export default {
       this.$message.success('启动设置已保存')
     },
     restoreDefaults() {
-      this.$confirm('确定要恢复默认启动流程吗？当前修改将被覆盖。', '恢复默认', {
+      this.$confirm('恢复默认启动流程？当前修改将被覆盖。', '恢复默认', {
         confirmButtonText: '恢复默认',
         cancelButtonText: '取消',
         type: 'warning'

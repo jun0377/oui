@@ -3,7 +3,7 @@
     <div class="oui-page-header">
       <div class="oui-page-heading">
         <h1 class="oui-page-title">广域网设置</h1>
-        <div class="oui-page-desc">配置 {{ settings.alias || 'WAN' }}（{{ settings.interface || '-' }}）的协议与链路参数</div>
+        <div class="oui-page-desc">{{ settings.alias || 'WAN' }} · {{ settings.interface || '-' }}</div>
       </div>
     </div>
 

@@ -1,19 +1,17 @@
 {
   "en": {
     "Reset to defaults": "Reset to defaults",
-    "Perform reset": "Perform reset",
-    "ResettConfirm": "Do you really want to erase all settings",
-    "Reset description": "All configuration will be erased and the device will restart with factory defaults. This action cannot be undone.",
-    "Reset summary": "Restore this device to factory defaults",
+    "Perform reset": "Reset",
+    "ResettConfirm": "Erase all settings?",
+    "Reset description": "All configuration will be erased and the device will restart with factory defaults. This cannot be undone.",
     "Danger zone": "Danger zone",
     "Resetting": "Resetting"
   },
   "zh-CN": {
-    "Reset to defaults": "恢复到出厂设置",
-    "Perform reset": "执行重置",
-    "ResettConfirm": "您确定要清除所有设置吗",
-    "Reset description": "所有配置将被清除，设备将恢复出厂设置并重启。此操作不可撤销。",
-    "Reset summary": "将设备恢复到出厂设置",
+    "Reset to defaults": "恢复出厂设置",
+    "Perform reset": "重置",
+    "ResettConfirm": "确定清除所有设置？",
+    "Reset description": "所有配置将被清除，设备恢复出厂设置并重启。此操作不可撤销。",
     "Danger zone": "危险操作",
     "Resetting": "正在重置"
   }

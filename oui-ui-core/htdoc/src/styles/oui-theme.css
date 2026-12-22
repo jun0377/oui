@@ -5,9 +5,9 @@
    ========================================================================== */
 
 :root {
-  /* 品牌色 */
-  --oui-brand: #6366f1;
-  --oui-brand-strong: #4f46e5;
+  /* 品牌色: 低饱和深蓝, 仅用于主操作与选中态 */
+  --oui-brand: #1f4e79;
+  --oui-brand-strong: #163b5c;
 
   /* 颜色 */
   --oui-page-bg: var(--el-bg-color-page);
@@ -22,9 +22,9 @@
   /* 字号 */
   --oui-font-page-title: 18px;
   --oui-font-section: 14px;
-  --oui-font-body: 13px;
+  --oui-font-body: 14px;
   --oui-font-caption: 12px;
-  --oui-font-metric: 28px;
+  --oui-font-metric: 24px;
   --oui-font-mono: 12px;
 
   /* 间距 */
@@ -35,10 +35,10 @@
   --oui-space-5: 24px;
   --oui-space-6: 32px;
 
-  /* 圆角 */
-  --oui-radius-sm: 6px;
-  --oui-radius: 8px;
-  --oui-radius-card: 10px;
+  /* 圆角: 收敛到工具型后台的克制尺寸 */
+  --oui-radius-sm: 3px;
+  --oui-radius: 4px;
+  --oui-radius-card: 6px;
   --oui-radius-full: 999px;
 
   /* 布局 */
@@ -50,27 +50,27 @@
   --oui-footer-h: 32px;
 
   /* 浮层阴影: 仅弹层使用, 卡片一律无阴影 */
-  --oui-shadow-pop: 0 8px 24px rgba(15, 23, 42, 0.12);
+  --oui-shadow-pop: 0 6px 18px rgba(15, 23, 42, 0.12);
 
   /* Element Plus 主色 */
-  --el-color-primary: #6366f1;
-  --el-color-primary-light-3: #9294f5;
-  --el-color-primary-light-5: #b1b3f8;
-  --el-color-primary-light-7: #d0d1fb;
-  --el-color-primary-light-8: #e0e0fc;
-  --el-color-primary-light-9: #eff0fe;
-  --el-color-primary-dark-2: #4f52c1;
+  --el-color-primary: #1f4e79;
+  --el-color-primary-light-3: #6283a1;
+  --el-color-primary-light-5: #8fa6bc;
+  --el-color-primary-light-7: #bccad7;
+  --el-color-primary-light-8: #d2dce4;
+  --el-color-primary-light-9: #e9edf1;
+  --el-color-primary-dark-2: #193e61;
 }
 
 html.dark {
-  --el-color-primary: #6366f1;
-  --el-color-primary-light-3: #4547a9;
-  --el-color-primary-light-5: #323379;
-  --el-color-primary-light-7: #1e1f48;
-  --el-color-primary-light-8: #141430;
-  --el-color-primary-light-9: #16172e;
-  --el-color-primary-dark-2: #8285f4;
-  --oui-shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --el-color-primary: #4c86b4;
+  --el-color-primary-light-3: #3a678b;
+  --el-color-primary-light-5: #2d4f6b;
+  --el-color-primary-light-7: #213a4f;
+  --el-color-primary-light-8: #1b2f40;
+  --el-color-primary-light-9: #152532;
+  --el-color-primary-dark-2: #70a3c9;
+  --oui-shadow-pop: 0 6px 18px rgba(0, 0, 0, 0.45);
 }
 
 /* --------------------------------------------------------------------------
@@ -112,7 +112,7 @@ html.dark {
 
 .oui-page-desc {
   color: var(--oui-text-3);
-  font-size: var(--oui-font-body);
+  font-size: var(--oui-font-caption);
   line-height: 1.5;
 }
 
@@ -141,8 +141,8 @@ html.dark {
   align-items: center;
   justify-content: space-between;
   gap: var(--oui-space-3);
-  min-height: 44px;
-  padding: var(--oui-space-3) var(--oui-space-4);
+  min-height: 40px;
+  padding: 10px var(--oui-space-4);
   border-bottom: var(--oui-border);
 }
 
@@ -350,10 +350,16 @@ html.dark {
   box-shadow: none;
 }
 
-/* 标签 */
+/* 标签: 默认标签与主色标签做中性化处理, 颜色留给成功/警告/错误等真实状态 */
 .oui-container .el-tag {
   border-radius: var(--oui-radius-sm);
   font-weight: 500;
+}
+
+.oui-container .el-tag:not(.el-tag--success):not(.el-tag--warning):not(.el-tag--danger):not(.el-tag--info) {
+  border-color: var(--el-border-color);
+  background: var(--el-fill-color-light);
+  color: var(--oui-text-2);
 }
 
 /* 表格 */

@@ -3,7 +3,7 @@
     <div class="oui-section-header">
       <div class="oui-page-heading">
         <span class="oui-section-title">聚合模式</span>
-        <span class="oui-page-desc">聚合多条链路带宽，需要连接聚合服务器，带宽高，延时会有所增加。</span>
+        <span class="oui-page-desc">多条链路聚合，需要连接聚合服务器。</span>
       </div>
     </div>
     <div class="oui-section-body">
@@ -38,7 +38,6 @@
         <div class="aggregate-status">
           <div class="oui-page-heading">
             <span class="oui-section-title">连接详情</span>
-            <span class="oui-page-desc">聚合服务器的实时连接状态</span>
           </div>
 
           <div class="aggregate-status-list">

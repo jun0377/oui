@@ -3,7 +3,6 @@
     <div class="oui-page-header">
       <div class="oui-page-heading">
         <h1 class="oui-page-title">系统概览</h1>
-        <div class="oui-page-desc">{{ resourceInfoItems[0].value }} · {{ $oui.state.hostname }}</div>
       </div>
     </div>
 

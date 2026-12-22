@@ -3,7 +3,6 @@
     <div class="oui-page-header">
       <div class="oui-page-heading">
         <h1 class="oui-page-title">局域网</h1>
-        <div class="oui-page-desc">查看子网设备租约，配置 DHCP 地址池与 WiFi 接入参数</div>
       </div>
     </div>
 

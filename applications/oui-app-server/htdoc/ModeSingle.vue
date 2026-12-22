@@ -3,7 +3,7 @@
     <div class="oui-section-header">
       <div class="oui-page-heading">
         <span class="oui-section-title">单卡模式</span>
-        <span class="oui-page-desc">强制选择一条链路作为当前业务出口，即使该链路异常也不会自动切换。</span>
+        <span class="oui-page-desc">固定使用一条链路作为出口，不自动切换。</span>
       </div>
     </div>
     <div class="oui-section-body">

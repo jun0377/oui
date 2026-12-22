@@ -35,7 +35,7 @@
 
       <section class="oui-section">
         <div class="oui-section-header">
-          <span class="oui-section-title">升级</span>
+          <span class="oui-section-title">{{ $t('Local upgrade') }}</span>
         </div>
         <div class="oui-section-body">
           <div class="upgrade-upload-body">
@@ -46,7 +46,7 @@
               action="/oui-upload"
               :data="{sid: $oui.state.sid, path: '/tmp/firmware.bin'}"
               :show-file-list="false"
-              :disabled="uploading || checking || upgrading"
+              :disabled="uploading || checking || upgrading || remoteBusy"
               :before-upload="beforeUpload"
               :on-progress="onUploadProgress"
               :on-success="onUploadSuccess"
@@ -70,10 +70,144 @@
           </div>
 
           <div class="oui-actionbar">
-            <el-button type="primary" :disabled="!md5 || uploading || checking || upgrading" @click="modalConfirm = true">
+            <el-button
+              type="primary"
+              :disabled="!md5 || uploading || checking || upgrading || remoteBusy"
+              @click="modalConfirm = true"
+            >
               {{ $t('Upgrade') }}
             </el-button>
           </div>
+        </div>
+      </section>
+
+      <section class="oui-section">
+        <div class="oui-section-header">
+          <span class="oui-section-title">{{ $t('Remote upgrade') }}</span>
+        </div>
+        <div class="oui-section-body">
+          <!-- 升级进行中(含服务器强制升级触发) -->
+          <div v-if="remoteBusy" class="remote-progress">
+            <el-progress
+              :percentage="remoteStatus.percent || 0"
+              :stroke-width="8"
+              :status="remoteStatus.stage === 'upgrading' ? 'success' : undefined"
+            />
+            <span class="oui-muted">{{ remoteStageText }}</span>
+          </div>
+
+          <!-- 最近一次远程升级失败 -->
+          <div v-else-if="remoteFailed" class="remote-failed">
+            <el-alert
+              type="error"
+              :closable="false"
+              show-icon
+              :title="$t('Remote upgrade failed') + ': ' + remoteErrorText(remoteStatus.error)"
+            />
+            <div class="oui-actionbar">
+              <el-button :disabled="remoteChecking" @click="checkUpdate(true)">{{ $t('Retry check') }}</el-button>
+              <el-button
+                v-if="remoteFirmware"
+                type="primary"
+                :disabled="!remoteCanUpgrade"
+                @click="openRemoteConfirm"
+              >
+                {{ $t('Retry upgrade') }}
+              </el-button>
+            </div>
+          </div>
+
+          <div v-else-if="remoteChecking && !remoteResult" class="oui-muted">
+            {{ $t('Checking for updates') }}
+          </div>
+
+          <div v-else-if="!remoteResult" class="oui-muted">
+            {{ $t('Checking for updates') }}
+          </div>
+
+          <template v-else>
+            <div v-if="remoteResult.result !== 'ok' || remoteResult.status === 'error'" class="remote-failed">
+              <el-alert
+                type="error"
+                :closable="false"
+                show-icon
+                :title="$t('Check for updates failed') + ': ' + remoteErrorText(remoteResult.error)"
+              />
+              <div class="oui-actionbar">
+                <el-button :loading="remoteChecking" @click="checkUpdate(true)">{{ $t('Retry check') }}</el-button>
+              </div>
+            </div>
+
+            <div v-else-if="remoteResult.status === 'no_firmware'" class="oui-muted">
+              {{ $t('No firmware on server') }}
+            </div>
+
+            <template v-else-if="remoteFirmware">
+              <div
+                class="remote-banner"
+                :class="{
+                  'remote-banner-update': remoteResult.status === 'update_available',
+                  'remote-banner-latest': remoteResult.status === 'up_to_date',
+                  'remote-banner-older': remoteResult.status === 'server_older'
+                }"
+              >
+                <span v-if="remoteResult.status === 'update_available'">{{ $t('New version available') }}</span>
+                <span v-else-if="remoteResult.status === 'up_to_date'">
+                  {{ $t('Already up to date') }} ({{ remoteFirmware.version }})
+                </span>
+                <span v-else>
+                  {{ $t('Server firmware is older') }} ({{ remoteFirmware.version }})
+                </span>
+              </div>
+
+              <div class="upgrade-version-list remote-info">
+                <div class="upgrade-version-item">
+                  <span class="upgrade-version-label">{{ $t('Remote version') }}</span>
+                  <span class="upgrade-version-value oui-mono">{{ remoteFirmware.version }}</span>
+                </div>
+                <div class="upgrade-version-item">
+                  <span class="upgrade-version-label">{{ $t('Size') }}</span>
+                  <span class="upgrade-version-value">{{ bytesToHuman(remoteFirmware.size) }}</span>
+                </div>
+                <div class="upgrade-version-item">
+                  <span class="upgrade-version-label">MD5</span>
+                  <span class="upgrade-version-value oui-mono remote-md5">{{ remoteFirmware.md5 }}</span>
+                </div>
+                <div class="upgrade-version-item">
+                  <span class="upgrade-version-label">{{ $t('Published at') }}</span>
+                  <span class="upgrade-version-value">{{ formatTime(remoteFirmware.uploaded_at) }}</span>
+                </div>
+                <div class="upgrade-version-item">
+                  <span class="upgrade-version-label">{{ $t('Release note') }}</span>
+                  <span class="upgrade-version-value remote-note">{{ remoteFirmware.release_note || '-' }}</span>
+                </div>
+              </div>
+
+              <div class="oui-actionbar remote-actions">
+                <el-button
+                  type="primary"
+                  plain
+                  :loading="remoteChecking"
+                  :disabled="remoteBusy"
+                  @click="checkUpdate(true)"
+                >
+                  {{ $t('Check for updates') }}
+                </el-button>
+                <div class="remote-upgrade-box">
+                  <el-button
+                    type="primary"
+                    :disabled="!remoteCanUpgrade"
+                    @click="openRemoteConfirm"
+                  >
+                    {{ remoteResult.status === 'update_available' ? $t('Upgrade now') : $t('Remote upgrade') }}
+                  </el-button>
+                  <span v-if="remoteResult.status === 'server_older'" class="remote-force-hint oui-muted">
+                    {{ $t('Older force hint') }}
+                  </span>
+                </div>
+              </div>
+            </template>
+          </template>
         </div>
       </section>
     </div>
@@ -123,8 +257,56 @@
         />
       </div>
       <template #footer>
-        <el-button @click="cancelUpgrade">{{  $t('Cancel') }}</el-button>
-        <el-button type="primary" :disabled="!canUpgrade || checking || upgrading" @click="doUpgrade">{{ $t('OK') }}</el-button>
+        <el-button @click="cancelUpgrade">{{ $t('Cancel') }}</el-button>
+        <el-button type="primary" :disabled="!canUpgrade || checking || upgrading || remoteBusy" @click="doUpgrade">{{ $t('OK') }}</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="remoteConfirmVisible"
+      :title="$t('Remote upgrade')"
+      width="560px"
+      :close-on-click-modal="false"
+      :close-on-press-escape="!remoteStarting"
+      :show-close="!remoteStarting"
+    >
+      <div v-if="remoteFirmware" class="upgrade-confirm">
+        <el-alert
+          v-if="remoteResult && remoteResult.status === 'update_available'"
+          type="info"
+          :closable="false"
+          :title="$t('remote-upgrade-hint')"
+        />
+        <el-alert
+          v-else-if="remoteResult && remoteResult.status === 'up_to_date'"
+          type="warning"
+          :closable="false"
+          :title="$t('remote-latest-force-hint')"
+        />
+        <el-alert
+          v-else
+          type="warning"
+          :closable="false"
+          :title="$t('remote-force-hint')"
+        />
+        <el-descriptions :column="1" border size="small">
+          <el-descriptions-item :label="$t('Remote version')">
+            <span class="oui-mono">{{ remoteFirmware.version }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item :label="$t('Firmware file')">{{ remoteFirmware.filename }}</el-descriptions-item>
+          <el-descriptions-item :label="$t('Size')">{{ bytesToHuman(remoteFirmware.size) }}</el-descriptions-item>
+          <el-descriptions-item label="MD5">
+            <span class="oui-mono remote-md5">{{ remoteFirmware.md5 }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item :label="$t('Release note')">
+            <span class="remote-note">{{ remoteFirmware.release_note || '-' }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item :label="$t('Config policy')">{{ $t('Keep current configuration') }}</el-descriptions-item>
+        </el-descriptions>
+      </div>
+      <template #footer>
+        <el-button :disabled="remoteStarting" @click="remoteConfirmVisible = false">{{ $t('Cancel') }}</el-button>
+        <el-button type="primary" :loading="remoteStarting" @click="doRemoteUpgrade">{{ $t('OK') }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -145,16 +327,67 @@ export default {
       firmware: {},
       keepConfig: true,
       forceUpgrade: false,
-      versionInfo: null
+      versionInfo: null,
+      // 远程升级
+      remoteChecking: false,
+      remoteResult: null,
+      remoteStatus: {
+        stage: 'idle',
+        percent: 0,
+        downloaded: 0,
+        total: 0,
+        version: '',
+        mode: '',
+        error: '',
+        updated_at: 0
+      },
+      remoteConfirmVisible: false,
+      remoteStarting: false,
+      remoteRebootHandled: false,
+      remoteTimer: null
     }
   },
   computed: {
     canUpgrade() {
       return !!this.firmware.valid || (!!this.firmware.forceable && this.forceUpgrade)
+    },
+    remoteBusy() {
+      return ['downloading', 'verifying', 'upgrading'].includes(this.remoteStatus.stage)
+    },
+    remoteFailed() {
+      return this.remoteStatus.stage === 'failed'
+    },
+    remoteFirmware() {
+      if (!this.remoteResult || !this.remoteResult.firmware) return null
+      return this.remoteResult.firmware
+    },
+    remoteCanUpgrade() {
+      return !!this.remoteFirmware && !this.remoteBusy && !this.remoteStarting && !this.upgrading
+    },
+    remoteStageText() {
+      const status = this.remoteStatus
+      if (status.stage === 'downloading') {
+        return this.$t('Downloading') + ' ' + (status.percent || 0) + '% ('
+          + this.bytesToHuman(status.downloaded || 0) + ' / ' + this.bytesToHuman(status.total || 0) + ')'
+      }
+      if (status.stage === 'verifying') return this.$t('Verifying')
+      if (status.stage === 'upgrading') return this.$t('Upgrading')
+      return ''
     }
   },
   created() {
     this.fetchVersion()
+    this.checkUpdate()
+    this.refreshRemoteStatus()
+    this.remoteTimer = setInterval(() => {
+      this.refreshRemoteStatus()
+    }, 2000)
+  },
+  beforeUnmount() {
+    if (this.remoteTimer) {
+      clearInterval(this.remoteTimer)
+      this.remoteTimer = null
+    }
   },
   methods: {
     fetchVersion() {
@@ -180,7 +413,23 @@ export default {
 
       return (bytes / Math.pow(1024, k)).toFixed(2) + ' ' + units
     },
+    formatTime(ts) {
+      if (!ts) return '-'
+      return new Date(ts * 1000).toLocaleString()
+    },
+    remoteErrorText(code) {
+      if (!code) return this.$t('Unknown error')
+      const key = 'ota-error-' + code
+      const translated = this.$t(key)
+      if (translated && translated !== key) return translated
+      return String(code)
+    },
+    // ---- 本地上传升级 ----
     beforeUpload(file) {
+      if (this.remoteBusy) {
+        this.$message.warning(this.$t('Remote upgrade in progress'))
+        return false
+      }
       this.uploading = true
       this.uploadPercent = 0
       this.checking = false
@@ -255,6 +504,10 @@ export default {
       this.keepConfig = true
     },
     doUpgrade() {
+      if (this.remoteBusy) {
+        this.$message.warning(this.$t('Remote upgrade in progress'))
+        return
+      }
       this.upgrading = true
       this.modalConfirm = false
 
@@ -276,6 +529,97 @@ export default {
       }).catch(() => {
         this.upgrading = false
         this.$message.error(this.$t('Upgrade failed'))
+      })
+    },
+    // ---- 远程升级 ----
+    checkUpdate(manual = false) {
+      if (this.remoteChecking || this.remoteBusy) return
+      this.remoteChecking = true
+      this.$oui.call('ota', 'check_update').then(res => {
+        if (!res || res.status === undefined) {
+          this.remoteResult = {
+            result: 'error',
+            status: 'error',
+            firmware: null,
+            error: 'invalid_response'
+          }
+        } else {
+          this.remoteResult = res
+        }
+        if (manual && res && res.result === 'ok' && res.status === 'error') {
+          this.$message.error(this.$t('Check for updates failed') + ': ' + this.remoteErrorText(res.error))
+        }
+      }).catch(() => {
+        this.remoteResult = {
+          result: 'error',
+          status: 'error',
+          firmware: null,
+          error: 'rpc_failed'
+        }
+        if (manual) {
+          this.$message.error(this.$t('Check for updates failed'))
+        }
+      }).finally(() => {
+        this.remoteChecking = false
+      })
+    },
+    refreshRemoteStatus() {
+      this.$oui.call('ota', 'get_status').then(status => {
+        if (!status) return
+        this.remoteStatus = status
+        if (status.stage === 'upgrading') {
+          this.handleRemoteReboot()
+        }
+      }).catch(() => {
+        // 升级重启期间 RPC 不可用, 忽略错误
+      })
+    },
+    handleRemoteReboot() {
+      if (this.remoteRebootHandled) return
+      this.remoteRebootHandled = true
+      const loading = this.$loading({
+        lock: true,
+        text: this.$t('Upgrading') + '...',
+        background: 'rgba(0, 0, 0, 0.7)'
+      })
+      this.$oui.reconnect().then(() => {
+        loading.close()
+        this.$router.replace('/login').finally(() => window.location.reload())
+      }).catch(() => {
+        loading.close()
+        this.remoteRebootHandled = false
+      })
+    },
+    openRemoteConfirm() {
+      if (!this.remoteFirmware) return
+      if (!this.remoteCanUpgrade) {
+        if (this.remoteBusy) this.$message.warning(this.$t('Remote upgrade in progress'))
+        return
+      }
+      this.remoteConfirmVisible = true
+    },
+    doRemoteUpgrade() {
+      const fw = this.remoteFirmware
+      if (!fw) return
+      this.remoteStarting = true
+      this.$oui.call('ota', 'start_upgrade', {
+        version: fw.version,
+        md5: fw.md5,
+        filename: fw.filename,
+        size: fw.size
+      }).then(res => {
+        if (res && res.result === 'ok') {
+          this.remoteConfirmVisible = false
+          this.remoteRebootHandled = false
+          this.$message.success(this.$t('Remote upgrade started'))
+          this.refreshRemoteStatus()
+        } else {
+          this.$message.error(this.$t('Remote upgrade failed') + ': ' + this.remoteErrorText(res && res.error))
+        }
+      }).catch(() => {
+        this.$message.error(this.$t('Remote upgrade failed'))
+      }).finally(() => {
+        this.remoteStarting = false
       })
     }
   }
@@ -363,4 +707,74 @@ export default {
   font-size: var(--oui-font-caption);
 }
 
+/* ---- 远程升级 ---- */
+.remote-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oui-space-2);
+}
+
+.remote-failed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oui-space-3);
+}
+
+.remote-banner {
+  padding: var(--oui-space-2) var(--oui-space-3);
+  margin-bottom: var(--oui-space-3);
+  border-radius: var(--oui-radius);
+  font-size: var(--oui-font-body);
+  font-weight: 500;
+}
+
+.remote-banner-update {
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+
+.remote-banner-latest {
+  color: var(--el-color-success);
+  background: var(--el-color-success-light-9);
+}
+
+.remote-banner-older {
+  color: var(--el-color-warning);
+  background: var(--el-color-warning-light-9);
+}
+
+.remote-info {
+  margin-bottom: var(--oui-space-3);
+}
+
+.remote-md5 {
+  word-break: break-all;
+  white-space: normal;
+}
+
+.remote-note {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.remote-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--oui-space-3);
+  flex-wrap: wrap;
+}
+
+.remote-upgrade-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.remote-force-hint {
+  font-size: var(--oui-font-caption);
+  line-height: 1.4;
+}
 </style>

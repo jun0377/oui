@@ -306,15 +306,15 @@
               </el-form-item>
 
               <el-form-item :label="$t('USER')">
-                <el-input v-model="settings.username" placeholder="Enter User name"/>
+                <el-input v-model="settings.username" placeholder="请输入用户名"/>
               </el-form-item>
 
               <el-form-item :label="$t('PASSWD')">
-                <el-input v-model="settings.password" placeholder="Enter User password"/>
+                <el-input v-model="settings.password" placeholder="请输入密码"/>
               </el-form-item>
 
               <el-form-item label="APN">
-                <el-input v-model="settings.apn" placeholder="Enter APN"/>
+                <el-input v-model="settings.apn" placeholder="请输入 APN"/>
               </el-form-item>
               <el-form-item label="网络探测" class="sim-detection-form-item">
                 <div class="sim-detection-section">

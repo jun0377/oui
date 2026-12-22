@@ -3,7 +3,6 @@
     <div class="oui-page-header">
       <div class="oui-page-heading">
         <h1 class="oui-page-title">{{ $t('管理平台') }}</h1>
-        <div class="oui-page-desc">管理平台连接状态、上报配置与运行日志</div>
       </div>
     </div>
 

@@ -3,7 +3,6 @@
     <div class="oui-page-header">
       <div class="oui-page-heading">
         <h1 class="oui-page-title">{{ $t('Reset to defaults') }}</h1>
-        <div class="oui-page-desc">{{ $t('Reset summary') }}</div>
       </div>
     </div>
 

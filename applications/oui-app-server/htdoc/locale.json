@@ -8,7 +8,7 @@
     "请输入服务器IP": "Enter Server IP",
     "服务器端口": "Server Port",
     "传输模式": "Transport Mode",
-    "保存 & 应用": "Save & Apply",
+    "保存 & 应用": "Save",
     "连接状态": "Status",
     "延时": "RTT",
     "服务器节点": "Server Node",
@@ -25,10 +25,10 @@
     "已启用链路的权重总和必须大于 0": "Total weight of enabled links must be greater than 0",
     "服务器IP不能为空": "Server IP is required",
     "非法的IP地址": "Invalid IP address",
-    "保存成功": "Configuration has been applied",
-    "保存失败: ": "Failed to save configuration: ",
-    "恢复成功": "Restored successfully",
-    "恢复失败: ": "Failed to restore configuration: "
+    "保存成功": "Saved",
+    "保存失败: ": "Save failed: ",
+    "恢复成功": "Restored",
+    "恢复失败: ": "Restore failed: "
   },
   "zh-CN": {
     "Mode": "工作模式",
@@ -39,7 +39,7 @@
     "请输入服务器IP": "请输入服务器IP",
     "服务器端口": "服务器端口",
     "传输模式": "传输模式",
-    "保存 & 应用": "保存 & 应用",
+    "保存 & 应用": "保存并应用",
     "连接状态": "连接状态",
     "延时": "延时",
     "服务器节点": "服务器节点",
@@ -56,9 +56,9 @@
     "已启用链路的权重总和必须大于 0": "已启用链路的权重总和必须大于 0",
     "服务器IP不能为空": "服务器IP不能为空",
     "非法的IP地址": "非法的IP地址",
-    "保存成功": "保存成功",
+    "保存成功": "已保存",
     "保存失败: ": "保存失败: ",
-    "恢复成功": "恢复成功",
+    "恢复成功": "已恢复默认",
     "恢复失败: ": "恢复失败: "
   }
 }

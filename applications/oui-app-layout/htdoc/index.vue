@@ -3,8 +3,11 @@
     <el-aside :width="isCollapse ? '64px' : '224px'" class="layout-aside">
       <div class="aside-brand">
         <router-link to="/" class="aside-brand-link">
-          <span class="aside-logo">M</span>
-          <span v-if="!isCollapse" class="aside-brand-name">{{ $oui.state.hostname }}</span>
+          <img class="aside-logo-img" :src="logoUrl" alt="">
+          <span v-if="!isCollapse" class="aside-brand-text">
+            <span class="aside-brand-name">元宇数科</span>
+            <span class="aside-brand-sub">{{ $oui.state.hostname || 'MP-Router' }}</span>
+          </span>
         </router-link>
       </div>
 
@@ -135,7 +138,7 @@
       </el-main>
 
       <el-footer class="layout-footer">
-        <span>Copyright © {{ currentYear }} Powered by 青青子衿</span>
+        <span>Copyright © {{ currentYear }} 元宇数科</span>
       </el-footer>
     </el-container>
   </el-container>
@@ -143,6 +146,7 @@
 
 <script>
 import { h } from 'vue'
+import logoUrl from './logo.js'
 
 import {
   Translate as TranslateIcon
@@ -178,6 +182,7 @@ export default {
       isCollapse: window.innerWidth < 768,
       menuKeyword: '',
       currentYear: new Date().getFullYear(),
+      logoUrl,
       removeRouterGuard: null,
       // 管理平台地址未设置时的提醒弹窗实例
       mgmtAddrWarning: null,
@@ -521,24 +526,40 @@ export default {
   text-decoration: none;
 }
 
-.aside-logo {
+.aside-logo-img {
+  flex: none;
+  height: 28px;
+  width: auto;
+  max-width: 68px;
+  object-fit: contain;
+}
+
+html.dark .aside-logo-img {
+  filter: brightness(1.35);
+}
+
+.aside-brand-text {
   display: flex;
-  flex: 0 0 30px;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--oui-radius);
-  background: var(--oui-brand);
-  color: #fff;
-  font-size: 16px;
-  font-weight: 700;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .aside-brand-name {
   overflow: hidden;
+  color: var(--oui-text-1);
   font-size: 14px;
   font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aside-brand-sub {
+  overflow: hidden;
+  color: var(--oui-text-3);
+  font-size: 11px;
+  line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -584,7 +605,7 @@ export default {
 
 :deep(.aside-menu .el-menu-item.is-active),
 :deep(.aside-menu .el-sub-menu.is-active > .el-sub-menu__title) {
-  background: var(--el-color-primary-light-9);
+  background: var(--el-fill-color-light);
   color: var(--el-color-primary);
   font-weight: 600;
 }
@@ -716,7 +737,7 @@ export default {
   display: flex;
   height: var(--oui-footer-h);
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   padding: 0 16px;
   border-top: 1px solid var(--el-border-color-extra-light);
   background: var(--oui-page-bg);

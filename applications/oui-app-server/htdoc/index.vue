@@ -3,7 +3,6 @@
     <div class="oui-page-header">
       <div class="oui-page-heading">
         <h1 class="oui-page-title">{{ $t('Mode') }}</h1>
-        <div class="oui-page-desc">选择设备的工作模式，不同模式对应不同的链路转发策略。</div>
       </div>
     </div>
 
@@ -199,8 +198,8 @@ export default {
 }
 
 .mode-switch :deep(.el-button.is-active) {
-  background: var(--el-bg-color);
-  color: var(--el-color-primary);
+  background: var(--el-color-primary);
+  color: #fff;
   font-weight: 600;
 }
 </style>

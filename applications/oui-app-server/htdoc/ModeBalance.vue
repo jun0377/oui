@@ -3,7 +3,7 @@
     <div class="oui-section-header">
       <div class="oui-page-heading">
         <span class="oui-section-title">负载均衡</span>
-        <span class="oui-page-desc">在多条链路之间按权重分摊业务流量，不需要服务器。</span>
+        <span class="oui-page-desc">按权重在多条链路间分流，不需要服务器。</span>
       </div>
     </div>
     <div class="oui-section-body">
@@ -11,7 +11,6 @@
         <div class="balance-config">
           <div class="oui-page-heading balance-subhead">
             <span class="oui-section-title">权重分配</span>
-            <span class="oui-page-desc">按权重分配流量</span>
           </div>
 
           <div class="balance-links-list">
@@ -37,7 +36,6 @@
         <div class="balance-preview">
           <div class="oui-page-heading balance-subhead">
             <span class="oui-section-title">分流预览</span>
-            <span class="oui-page-desc">当前各接口上的实时连接数</span>
           </div>
 
           <div class="balance-pie">

@@ -5,7 +5,6 @@
       <div class="oui-page-header">
         <div class="oui-page-heading">
           <h1 class="oui-page-title">广域网</h1>
-          <div class="oui-page-desc">集中查看移动数据、有线网口状态与实时流量</div>
         </div>
       </div>
 
