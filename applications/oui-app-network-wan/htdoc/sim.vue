@@ -1056,27 +1056,39 @@ export default {
     lockStatusSections() {
       const nr = this.realSettings.nrfreqlock || {}
       const lte = this.realSettings.ltefreqlock || {}
+      // 解锁状态下仅展示锁状态, 不展示下方频段/频点/SCS/PCI明细
+      const isUnlocked = type => String(type ?? '0').trim() === '0'
+      const nrItems = [
+        { label: '锁状态', value: this.getFreqLockTypeText(nr.operatetype) }
+      ]
+      if (!isUnlocked(nr.operatetype)) {
+        nrItems.push(
+          { label: '频段', value: (nr.band || []).map(v => 'n' + v).join(', ') },
+          { label: '频点', value: (nr.arfcn || []).join(', ') },
+          { label: 'SCS', value: (nr.scstype || []).join(', ') },
+          { label: 'PCI', value: (nr.pci || []).join(', ') }
+        )
+      }
+      const lteItems = [
+        { label: '锁状态', value: this.getFreqLockTypeText(lte.operatetype) }
+      ]
+      if (!isUnlocked(lte.operatetype)) {
+        lteItems.push(
+          { label: '频段', value: (lte.band || []).map(v => 'b' + v).join(',') },
+          { label: '频点', value: (lte.arfcn || []).join(', ') },
+          { label: 'PCI', value: (lte.pci || []).join(', ') }
+        )
+      }
       return [
         {
           key: 'nr',
           title: '5G锁频/锁小区状态',
-          items: [
-            { label: '锁状态', value: this.getFreqLockTypeText(nr.operatetype) },
-            { label: '频段', value: (nr.band || []).map(v => 'n' + v).join(', ') },
-            { label: '频点', value: (nr.arfcn || []).join(', ') },
-            { label: 'SCS', value: (nr.scstype || []).join(', ') },
-            { label: 'PCI', value: (nr.pci || []).join(', ') }
-          ]
+          items: nrItems
         },
         {
           key: 'lte',
           title: 'LTE锁频/锁小区状态',
-          items: [
-            { label: '锁状态', value: this.getFreqLockTypeText(lte.operatetype) },
-            { label: '频段', value: (lte.band || []).map(v => 'b' + v).join(',') },
-            { label: '频点', value: (lte.arfcn || []).join(', ') },
-            { label: 'PCI', value: (lte.pci || []).join(', ') }
-          ]
+          items: lteItems
         }
       ]
     }
