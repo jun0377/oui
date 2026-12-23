@@ -1057,6 +1057,7 @@ local function setSimNRPCID(ifname, PCID)
     end
 
     local c = uci.cursor()
+    local was_locked = tostring(c:get("sim", ifname, 'nrPciLockEnable') or '') == 'locked'
 
     -- 清除旧的列表值
     c:delete("sim", ifname, 'nrPciPcid')
@@ -1068,6 +1069,10 @@ local function setSimNRPCID(ifname, PCID)
     if not PCID.enabled then
         c:set("sim", ifname, 'nrPciLockEnable', 'unlocked')
         c:commit('sim')
+        -- 从锁定切换为解锁时需要重拨, 让模组下发 NRFREQLOCK=0 解除锁定
+        if was_locked then
+            dial(ifname)
+        end
         return true
     end
 
@@ -1125,6 +1130,7 @@ local function setSimLTEPCID(ifname, PCID)
     end
 
     local c = uci.cursor()
+    local was_locked = tostring(c:get("sim", ifname, 'ltePciLockEnable') or '') == 'locked'
 
     -- 清除旧的列表值
     c:delete("sim", ifname, 'ltePciPcid')
@@ -1135,6 +1141,10 @@ local function setSimLTEPCID(ifname, PCID)
     if not PCID.enabled then
         c:set("sim", ifname, 'ltePciLockEnable', 'unlocked')
         c:commit('sim')
+        -- 从锁定切换为解锁时需要重拨, 让模组下发 LTEFREQLOCK=0 解除锁定
+        if was_locked then
+            dial(ifname)
+        end
         return true
     end
 

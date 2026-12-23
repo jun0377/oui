@@ -270,7 +270,7 @@
     </div>
 
     <KeepAlive>
-      <SimConfig v-if="currentView === 'sim-config' && selectedWan" :wan-data="selectedWan" @go-back="goBackToMain" />
+      <SimConfig v-if="currentView === 'sim-config' && selectedWan" :wan-data="selectedWan" @go-back="goBackToMain" @saved="handleSimConfigSaved" />
     </KeepAlive>
     <KeepAlive>
       <WanConfig v-if="currentView === 'wan-config' && selectedWan" :wan-data="selectedWan" @go-back="goBackToMain" />
@@ -1619,6 +1619,8 @@ export default {
         if (data.node) settings.node = data.node
         if (data.interface && !String(data.interface).startsWith('/dev/')) settings.interface = data.interface
         if (data.band) settings.band = data.band
+        if (data.nrBandLock !== undefined) settings.nrBandLock = data.nrBandLock
+        if (data.lteBandLock !== undefined) settings.lteBandLock = data.lteBandLock
         if (data.pci) settings.pcid = data.pci
         if (data.nrPciLockEnable) settings.nrPciLockEnable = data.nrPciLockEnable
         // 从UCI列表重建 nr_pci.items
@@ -1733,6 +1735,21 @@ export default {
       if (n >= -90) return 3
       if (n >= -100) return 2
       return 1
+    },
+    // SIM 配置保存成功: 立即刷新实时状态与模组锁状态;
+    // 保存可能触发重新拨号及 tracker-sim 重启, 延迟再补刷几次确保状态及时更新
+    handleSimConfigSaved() {
+      const index = this.selectedWanIndex
+      if (index === null || index === undefined)
+        return
+      const refresh = () => {
+        if (this.currentView !== 'sim-config' || this.selectedWanIndex !== index)
+          return
+        this.getModuleSettings(index)
+        this.getSimOverview(index)
+      }
+      refresh()
+      ;[3000, 8000, 15000].forEach(delay => setTimeout(refresh, delay))
     },
     // 切换到WAN配置页面
     editSubWan(wan, index) {

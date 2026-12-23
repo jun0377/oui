@@ -542,7 +542,7 @@ export default {
 
       if (/异常|失败|未启动|未运行|不可达|离线|错误|认证|证书/.test(value))
         return 'is-danger'
-      if (/检测中|等待|连接中|无网络/.test(value))
+      if (/检测中|等待|连接中|无网络|未连接/.test(value))
         return 'is-warning'
       if (/已连接|正常|运行|在线/.test(value))
         return 'is-success'

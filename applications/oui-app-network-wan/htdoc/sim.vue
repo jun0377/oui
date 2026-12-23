@@ -183,6 +183,7 @@
                     <div class="sim-cell-table">
                       <div class="table-row header-row">
                         <div class="table-cell"><div class="cell-zh">频点</div><div class="cell-en">ARFCN</div></div>
+                        <div class="table-cell"><div class="cell-zh">频段</div><div class="cell-en">Band</div></div>
                         <div class="table-cell" v-if="monsc.cell.type === 'nr'"><div class="cell-zh">子载波间隔</div><div class="cell-en">SCS</div></div>
                         <div class="table-cell"><div class="cell-zh">小区标识</div><div class="cell-en">Cell_ID</div></div>
                         <div class="table-cell"><div class="cell-zh">物理小区ID</div><div class="cell-en">PCI</div></div>
@@ -194,6 +195,7 @@
                       </div>
                       <div class="table-row">
                         <div class="table-cell">{{ monsc.cell.arfcn }}</div>
+                        <div class="table-cell">{{ getCellBand(monsc.cell.type, monsc.cell.arfcn) }}</div>
                         <div class="table-cell" v-if="monsc.cell.type === 'nr'">{{ monsc.cell.scs }}</div>
                         <div class="table-cell">{{ monsc.cell.cell_id }}</div>
                         <div class="table-cell">{{ monsc.cell.pci }}<span class="cell-sub">({{ parseInt(monsc.cell.pci, 16) || '-' }})</span></div>
@@ -468,9 +470,9 @@
                       <template v-if="settings.nr_pci.enabled">
                         <div class="sim-pci-table">
                           <div v-for="(entry, idx) in settings.nr_pci.items" :key="idx" class="sim-pci-entry-row">
-                            <el-input v-model="entry.pcid" placeholder="PCID(十进制)" class="sim-pci-input" size="small" @change="handleNRPciInputChange(idx)"/>
-                            <el-input v-model="entry.freq" placeholder="频点" class="sim-pci-input" size="small" @change="handleNRPciInputChange(idx)"/>
-                            <el-select v-model="entry.band" placeholder="频段" class="sim-pci-input" size="small" @change="handleNRPciInputChange(idx)">
+                            <el-input v-model="entry.pcid" placeholder="PCID(十进制)" class="sim-pci-input" size="small" @change="handleNRPciInputChange(idx, 'pcid')"/>
+                            <el-input v-model="entry.freq" placeholder="频点" class="sim-pci-input" size="small" @change="handleNRPciInputChange(idx, 'freq')"/>
+                            <el-select v-model="entry.band" placeholder="频段" class="sim-pci-input" size="small" @change="handleNRPciInputChange(idx, 'band')">
                               <el-option label="n1" value="1"/>
                               <el-option label="n3" value="3"/>
                               <el-option label="n5" value="5"/>
@@ -478,13 +480,17 @@
                               <el-option label="n28" value="28"/>
                               <el-option label="n41" value="41"/>
                               <el-option label="n78" value="78"/>
+                              <el-option label="n79" value="79"/>
                             </el-select>
-                            <el-select v-model="entry.scs" placeholder="子载波间隔" class="sim-pci-input" size="small" @change="handleNRPciInputChange(idx)">
-                              <el-option label="15KHz" value="0"/>
-                              <el-option label="30KHz" value="1"/>
-                              <el-option label="60KHz" value="2"/>
-                              <el-option label="120KHz" value="3"/>
-                              <el-option label="240KHz" value="4"/>
+                            <el-select v-model="entry.scs" placeholder="子载波间隔" class="sim-pci-input" size="small" @change="handleNRPciInputChange(idx, 'scs')">
+                              <el-option
+                                v-for="opt in getNrScsOptions(entry.band)"
+                                :key="opt.value"
+                                :label="opt.label"
+                                :value="opt.value"
+                              >
+                                {{ opt.label }}<span v-if="opt.recommended">（推荐）</span>
+                              </el-option>
                             </el-select>
                             <div class="sim-pci-actions">
                               <el-button circle size="small" plain type="danger" aria-label="删除" title="删除该条目" @click="removeNRPciEntry(idx)">
@@ -681,41 +687,51 @@
                     <span>探测结果</span>
                     <span v-if="!preferRunning && preferDecisionText" class="pci-prefer-reason">{{ preferDecisionText }}</span>
                   </div>
-                  <div
-                    class="pci-prefer-result"
-                    v-loading="preferRunning"
-                    :element-loading-text="'探测中(第' + preferRound + '轮)...'"
-                  >
-                    <div class="no-data" v-if="isNoService">
-                      无服务
-                    </div>
-                    <div class="no-data" v-else-if="!monsc.cell.arfcn">
-                      {{ $t('暂无数据') }}
-                    </div>
-                    <div class="table-scroll" v-else>
-                      <div class="sim-cell-table">
-                        <div class="table-row header-row">
-                          <div class="table-cell"><div class="cell-zh">频点</div><div class="cell-en">ARFCN</div></div>
-                          <div class="table-cell" v-if="monsc.cell.type === 'nr'"><div class="cell-zh">子载波间隔</div><div class="cell-en">SCS</div></div>
-                          <div class="table-cell"><div class="cell-zh">小区标识</div><div class="cell-en">Cell_ID</div></div>
-                          <div class="table-cell"><div class="cell-zh">物理小区ID</div><div class="cell-en">PCI</div></div>
-                          <div class="table-cell"><div class="cell-zh">跟踪区码</div><div class="cell-en">TAC</div></div>
-                          <div class="table-cell"><div class="cell-zh">信号强度</div><div class="cell-en">RSRP/dBm</div></div>
-                          <div class="table-cell"><div class="cell-zh">信号质量</div><div class="cell-en">RSRQ/dB</div></div>
-                          <div class="table-cell" v-if="monsc.cell.type === 'nr'"><div class="cell-zh">信噪比</div><div class="cell-en">SINR/dB</div></div>
-                          <div class="table-cell" v-if="monsc.cell.type === 'lte'"><div class="cell-zh">接收信号强度</div><div class="cell-en">RSSI/dBm</div></div>
-                        </div>
-                        <div class="table-row">
-                          <div class="table-cell">{{ monsc.cell.arfcn }}</div>
-                          <div class="table-cell" v-if="monsc.cell.type === 'nr'">{{ monsc.cell.scs }}</div>
-                          <div class="table-cell">{{ monsc.cell.cell_id }}</div>
-                          <div class="table-cell">{{ monsc.cell.pci }}<span class="cell-sub">({{ parseInt(monsc.cell.pci, 16) || '-' }})</span></div>
-                          <div class="table-cell">{{ monsc.cell.tac }}</div>
-                          <div class="table-cell"><span class="signal-badge" :class="getSignalColor(monsc.cell.rsrp, 'rsrp')">{{ monsc.cell.rsrp || '-' }}</span></div>
-                          <div class="table-cell"><span class="signal-badge" :class="getSignalColor(monsc.cell.rsrq, 'rsrq')">{{ monsc.cell.rsrq || '-' }}</span></div>
-                          <div class="table-cell" v-if="monsc.cell.type === 'nr'"><span class="signal-badge" :class="getSignalColor(monsc.cell.sinr, 'sinr')">{{ monsc.cell.sinr || '-' }}</span></div>
-                          <div class="table-cell" v-if="monsc.cell.type === 'lte'"><span class="signal-badge" :class="getSignalColor(monsc.cell.rssi, 'rssi')">{{ monsc.cell.rssi || '-' }}</span></div>
-                        </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="oui-section">
+              <div class="oui-section-header">
+                <span class="oui-section-title">当前驻留小区信息{{ isNoService ? '-无服务' : monsc.cell.type === 'nr' ? '-NR(5G)' : monsc.cell.type === 'lte' ? '-LTE' : '' }}</span>
+              </div>
+              <div class="oui-section-body">
+                <div
+                  class="status-table"
+                  v-loading="preferRunning"
+                  :element-loading-text="'探测中(第' + preferRound + '轮)...'"
+                >
+                  <div class="no-data" v-if="isNoService">
+                    无服务
+                  </div>
+                  <div class="no-data" v-else-if="!monsc.cell.arfcn">
+                    {{ $t('暂无数据') }}
+                  </div>
+                  <div class="table-scroll" v-if="monsc.cell.arfcn">
+                    <div class="sim-cell-table">
+                      <div class="table-row header-row">
+                        <div class="table-cell"><div class="cell-zh">频点</div><div class="cell-en">ARFCN</div></div>
+                        <div class="table-cell"><div class="cell-zh">频段</div><div class="cell-en">Band</div></div>
+                        <div class="table-cell" v-if="monsc.cell.type === 'nr'"><div class="cell-zh">子载波间隔</div><div class="cell-en">SCS</div></div>
+                        <div class="table-cell"><div class="cell-zh">小区标识</div><div class="cell-en">Cell_ID</div></div>
+                        <div class="table-cell"><div class="cell-zh">物理小区ID</div><div class="cell-en">PCI</div></div>
+                        <div class="table-cell"><div class="cell-zh">跟踪区码</div><div class="cell-en">TAC</div></div>
+                        <div class="table-cell"><div class="cell-zh">信号强度</div><div class="cell-en">RSRP/dBm</div></div>
+                        <div class="table-cell"><div class="cell-zh">信号质量</div><div class="cell-en">RSRQ/dB</div></div>
+                        <div class="table-cell" v-if="monsc.cell.type === 'nr'"><div class="cell-zh">信噪比</div><div class="cell-en">SINR/dBm</div></div>
+                        <div class="table-cell" v-if="monsc.cell.type === 'lte'"><div class="cell-zh">接收信号强度</div><div class="cell-en">RSSI/dBm</div></div>
+                      </div>
+                      <div class="table-row">
+                        <div class="table-cell">{{ monsc.cell.arfcn }}</div>
+                        <div class="table-cell">{{ getCellBand(monsc.cell.type, monsc.cell.arfcn) }}</div>
+                        <div class="table-cell" v-if="monsc.cell.type === 'nr'">{{ monsc.cell.scs }}</div>
+                        <div class="table-cell">{{ monsc.cell.cell_id }}</div>
+                        <div class="table-cell">{{ monsc.cell.pci }}<span class="cell-sub">({{ parseInt(monsc.cell.pci, 16) || '-' }})</span></div>
+                        <div class="table-cell">{{ monsc.cell.tac }}</div>
+                        <div class="table-cell"><span class="signal-badge" :class="getSignalColor(monsc.cell.rsrp, 'rsrp')">{{ monsc.cell.rsrp || '-' }}</span></div>
+                        <div class="table-cell"><span class="signal-badge" :class="getSignalColor(monsc.cell.rsrq, 'rsrq')">{{ monsc.cell.rsrq || '-' }}</span></div>
+                        <div class="table-cell" v-if="monsc.cell.type === 'nr'"><span class="signal-badge" :class="getSignalColor(monsc.cell.sinr, 'sinr')">{{ monsc.cell.sinr || '-' }}</span></div>
+                        <div class="table-cell" v-if="monsc.cell.type === 'lte'"><span class="signal-badge" :class="getSignalColor(monsc.cell.rssi, 'rssi')">{{ monsc.cell.rssi || '-' }}</span></div>
                       </div>
                     </div>
                   </div>
@@ -740,6 +756,7 @@
                     <div class="sim-cell-table">
                       <div class="table-row header-row">
                         <div class="table-cell">ARFCN</div>
+                        <div class="table-cell">频段</div>
                         <div class="table-cell">PCI(十六进制)</div>
                         <div class="table-cell">PCI(十进制)</div>
                         <div class="table-cell">RSRP/dBm</div>
@@ -748,6 +765,7 @@
                       </div>
                       <div class="table-row" v-for="(cell, index) in sortedNrCells" :key="'nr-' + index">
                         <div class="table-cell">{{ cell.arfcn }}</div>
+                        <div class="table-cell">{{ getCellBand('nr', cell.arfcn) }}</div>
                         <div class="table-cell">{{ cell.pci }}</div>
                         <div class="table-cell">{{ parseInt(cell.pci, 16) || '-' }}</div>
                         <div class="table-cell"><span class="signal-badge" :class="getSignalColor(cell.rsrp, 'rsrp')">{{ cell.rsrp || '-' }}</span></div>
@@ -761,6 +779,7 @@
                     <div class="sim-cell-table">
                       <div class="table-row header-row">
                         <div class="table-cell">ARFCN</div>
+                        <div class="table-cell">频段</div>
                         <div class="table-cell">PCI(十六进制)</div>
                         <div class="table-cell">PCI(十进制)</div>
                         <div class="table-cell">RSRP</div>
@@ -769,6 +788,7 @@
                       </div>
                       <div class="table-row" v-for="(cell, index) in sortedLteCells" :key="'lte-' + index">
                         <div class="table-cell">{{ cell.arfcn }}</div>
+                        <div class="table-cell">{{ getCellBand('lte', cell.arfcn) }}</div>
                         <div class="table-cell">{{ cell.pci }}</div>
                         <div class="table-cell">{{ parseInt(cell.pci, 16) || '-' }}</div>
                         <div class="table-cell"><span class="signal-badge" :class="getSignalColor(cell.rsrp, 'rsrp')">{{ cell.rsrp || '-' }}</span></div>
@@ -796,6 +816,45 @@ const IPV4_PATTERN = /^(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\
 const DETECTION_HOST_LIMIT = 20
 // 详情页页签名, 当前页签会同步到 URL query(tab), 浏览器刷新后仍停留在原页签
 const SIM_TABS = ['status', 'basic', 'bandlock', 'pcilock']
+// 小区频段白名单(与 PCI 小区设置可选频段一致), 每项为 [频段号, ARFCN 下限, ARFCN 上限]
+const NR_BAND_ARFCN_RANGES = [
+  [1, 422000, 432000],
+  [3, 361000, 376000],
+  [5, 173800, 178800],
+  [8, 185000, 192000],
+  [28, 151600, 160600],
+  [41, 499200, 537999],
+  [78, 620000, 653333],
+  [79, 693334, 733333]
+]
+// 各 NR 频段国内现网推荐的 SSB 子载波间隔(仅作默认推荐值, 允许用户手动调整)
+const NR_BAND_DEFAULT_SCS = {
+  1: '0',
+  3: '0',
+  5: '0',
+  8: '0',
+  28: '0',
+  41: '1',
+  78: '1',
+  79: '1'
+}
+const NR_SCS_OPTIONS = [
+  { value: '0', label: '15KHz' },
+  { value: '1', label: '30KHz' },
+  { value: '2', label: '60KHz' },
+  { value: '3', label: '120KHz' },
+  { value: '4', label: '240KHz' }
+]
+const LTE_BAND_ARFCN_RANGES = [
+  [1, 0, 599],
+  [3, 1200, 1949],
+  [5, 2400, 2649],
+  [8, 3450, 3799],
+  [34, 36200, 36349],
+  [39, 38250, 38649],
+  [40, 38650, 39649],
+  [41, 39650, 41589]
+]
 
 export default {
   name: 'sim-settings',
@@ -1106,6 +1165,23 @@ export default {
         return `${(n / 1024).toFixed(2)} KB`
       return `${n} B`
     },
+    // 按设备支持的频段白名单, 根据 ARFCN 计算频段; 不支持的频段返回 '-'
+    getCellBand(type, arfcn) {
+      const rat = String(type || '').toLowerCase()
+      const raw = arfcn === null || arfcn === undefined ? '' : String(arfcn).trim()
+      if (!raw)
+        return '-'
+      const n = Number(raw)
+      if (!Number.isFinite(n))
+        return '-'
+      const ranges = rat === 'nr'
+        ? NR_BAND_ARFCN_RANGES
+        : (rat === 'lte' ? LTE_BAND_ARFCN_RANGES : [])
+      const match = ranges.find(([, min, max]) => n >= min && n <= max)
+      if (!match)
+        return '-'
+      return `${rat === 'nr' ? 'n' : 'b'}${match[0]}`
+    },
     // 信号值强度颜色
     getSignalColor(val, type) {
       const v = parseFloat(val)
@@ -1256,8 +1332,10 @@ export default {
         const bandTokens = String(this.settings.band || '').split(',').map(item => item.trim()).filter(Boolean)
         const nrStoredBand = bandTokens.find(item => item.toLowerCase().startsWith('n')) || ''
         const lteStoredBand = bandTokens.find(item => item.toLowerCase().startsWith('b')) || ''
-        const nrRealBand = data.realSettings && data.realSettings.nrfreqlock && Array.isArray(data.realSettings.nrfreqlock.band) ? (data.realSettings.nrfreqlock.band[0] || '') : ''
-        const lteRealBand = data.realSettings && data.realSettings.ltefreqlock && Array.isArray(data.realSettings.ltefreqlock.band) ? (data.realSettings.ltefreqlock.band[0] || '') : ''
+        // 频段锁定状态以 UCI 配置(nrBandLock/lteBandLock)为准;
+        // 不能用模组 NRFREQLOCK/LTEFREQLOCK 回读的 band 判断, 因为锁 PCI 时回读也会带频段, 会误判为已锁频段
+        const nrBandLock = data.settings.nrBandLock !== undefined ? data.settings.nrBandLock : nrStoredBand
+        const lteBandLock = data.settings.lteBandLock !== undefined ? data.settings.lteBandLock : lteStoredBand
         // 上报的频段可能是纯数字(如 41), 统一成选项形式(n41)才能命中频段选择项
         const toBandOption = (prefix, raw) => {
           const value = String(raw === null || raw === undefined ? '' : raw).trim().toLowerCase()
@@ -1265,8 +1343,8 @@ export default {
             return value
           return value.startsWith(prefix) ? value : prefix + value
         }
-        this.settings.nrBand = toBandOption('n', nrRealBand || nrStoredBand)
-        this.settings.lteBand = toBandOption('b', lteRealBand || lteStoredBand)
+        this.settings.nrBand = toBandOption('n', nrBandLock)
+        this.settings.lteBand = toBandOption('b', lteBandLock)
         this.settings.nrBandUnLock = (this.settings.nrBand === 'unlocked' || this.settings.nrBand === 'none' || this.settings.nrBand === '')
         this.settings.lteBandUnLock = (this.settings.lteBand === 'unlocked' || this.settings.lteBand === 'none' || this.settings.lteBand === '')
         this.settings.nrBandLockEnabled = !this.settings.nrBandUnLock
@@ -1312,8 +1390,8 @@ export default {
     async beforeTabLeave(activeName, oldActiveName) {
       if (activeName === oldActiveName)
         return true
-      // 页签切换不销毁表单, 仅提醒, 保留未保存状态
-      return await this.$oui.confirmUnsaved(true)
+      // 提示一次未保存修改; 用户确认切换后忽略未保存状态, 后续切换不再重复提示
+      return await this.$oui.confirmUnsaved()
     },
     // 从 URL query 读取当前页签, 缺失或非法时回落到实时状态
     parseTabQuery() {
@@ -1766,6 +1844,7 @@ export default {
         if (response && response.code === 0) {
           this.resetUnsavedBaseline()
           this.$message.success('设置成功')
+          this.$emit('saved')
         } else
           this.$message.error((response && response.msg) || '设置失败')
       }).catch(() => {
@@ -1872,9 +1951,52 @@ export default {
         e.scs = ''
       })
     },
-    handleNRPciInputChange(idx) {
+    // 获取 NR 频段推荐 SCS(0=15KHz, 1=30KHz...), 无推荐值时返回空
+    getNrRecommendedScs(band) {
+      const key = String(band === null || band === undefined ? '' : band).replace(/^n/i, '')
+      return NR_BAND_DEFAULT_SCS[key] || ''
+    },
+    // 按 NR-ARFCN 在支持频段白名单中匹配频段号, 匹配不到返回空
+    getNrBandByArfcn(arfcn) {
+      const raw = arfcn === null || arfcn === undefined ? '' : String(arfcn).trim()
+      if (!raw)
+        return ''
+      const n = Number(raw)
+      if (!Number.isFinite(n))
+        return ''
+      const match = NR_BAND_ARFCN_RANGES.find(([, min, max]) => n >= min && n <= max)
+      return match ? String(match[0]) : ''
+    },
+    getNrScsOptions(band) {
+      const recommended = this.getNrRecommendedScs(band)
+      return NR_SCS_OPTIONS.map(opt => ({
+        value: opt.value,
+        label: opt.label,
+        recommended: opt.value === recommended
+      }))
+    },
+    handleNRPciInputChange(idx, field) {
       this.settings.nr_pci.enabled = true
-      this.settings.nr_pci.items[idx].enabled = true
+      const entry = this.settings.nr_pci.items[idx]
+      if (!entry)
+        return
+      entry.enabled = true
+      // 输入频点后按白名单自动匹配频段, 并同步带出该频段推荐 SCS
+      if (field === 'freq') {
+        const matchedBand = this.getNrBandByArfcn(entry.freq)
+        if (matchedBand !== '') {
+          entry.band = matchedBand
+          const recommended = this.getNrRecommendedScs(matchedBand)
+          if (recommended !== '')
+            entry.scs = recommended
+        }
+      }
+      // 选择频段时自动带出推荐 SCS; 填写 PCID 且 SCS 为空时也自动补齐, 之后仍可手动切换
+      if (field === 'band' || (field === 'pcid' && !entry.scs)) {
+        const recommended = this.getNrRecommendedScs(entry.band)
+        if (recommended !== '')
+          entry.scs = recommended
+      }
     },
     handleLtePciToggle() {
       if (this.settings.lte_pci.enabled) {
@@ -2449,10 +2571,6 @@ export default {
   color: var(--el-color-success);
   font-size: var(--oui-font-caption);
   font-weight: 500;
-}
-
-.pci-prefer-result {
-  margin-top: var(--oui-space-2);
 }
 
 /* --------------------------------------------------------------------------
