@@ -13,7 +13,6 @@
         </div>
         <div class="oui-section-body home-workmode-body">
           <div class="oui-metric">
-            <div class="oui-metric-label">当前模式</div>
             <div class="home-workmode-value">{{ featuredWorkModeCard.value }}</div>
             <div class="oui-metric-meta">{{ featuredWorkModeCard.subtitle }}</div>
           </div>
@@ -24,18 +23,19 @@
         </div>
       </section>
 
-      <section class="oui-section home-services">
-        <div class="oui-section-header">
-          <span class="oui-section-title">服务状态</span>
-        </div>
-        <div class="oui-section-body home-service-list">
-          <div v-for="card in primaryStatusCards" :key="card.key" class="home-service-item">
-            <span class="home-service-name">{{ card.title }}</span>
-            <span class="oui-status" :class="serviceStatusClass(card)">{{ card.value }}</span>
-            <span class="home-service-desc">{{ card.subtitle }}</span>
-          </div>
-        </div>
-      </section>
+      <div class="home-services-grid">
+        <section v-for="card in primaryStatusCards" :key="card.key" class="oui-section home-service-card">
+          <fieldset class="home-service-box">
+            <legend class="home-service-card-title">{{ card.title }}</legend>
+            <div class="home-service-card-body">
+              <div class="home-service-card-status">
+                <span class="oui-status" :class="serviceStatusClass(card)">{{ card.value }}</span>
+              </div>
+              <div class="home-service-card-desc">{{ card.subtitle }}</div>
+            </div>
+          </fieldset>
+        </section>
+      </div>
     </div>
 
     <div class="home-bottom-grid">
@@ -1159,7 +1159,7 @@ export default {
   display: grid;
   grid-template-columns: minmax(320px, 0.9fr) minmax(0, 1.6fr);
   gap: var(--oui-space-4);
-  align-items: start;
+  align-items: stretch;
 }
 
 .home-workmode-body {
@@ -1190,31 +1190,66 @@ export default {
   font-weight: 500;
 }
 
-.home-service-list {
+/* 服务状态: 四个独立状态卡片, 2x2 排列 */
+.home-services-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--oui-space-4) var(--oui-space-5);
-}
-
-.home-service-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px var(--oui-space-2);
+  grid-auto-rows: 1fr;
+  gap: var(--oui-space-4);
   min-width: 0;
 }
 
-.home-service-name {
-  color: var(--oui-text-2);
-  font-size: var(--oui-font-caption);
+.home-service-card {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0;
 }
 
-.home-service-desc {
-  grid-column: 1 / -1;
-  overflow: hidden;
+.home-service-box {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  min-inline-size: 0;
+  margin: 10px;
+  padding: 0 var(--oui-space-3) var(--oui-space-2);
+  border: 1px dashed var(--el-border-color);
+  border-radius: var(--oui-radius);
+  background: transparent;
+}
+
+.home-service-card-title {
+  padding: 0 var(--oui-space-2);
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-body);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.home-service-card-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--oui-space-2) 0 0;
+}
+
+.home-service-card-status {
+  min-width: 0;
+}
+
+.home-service-card-status .oui-status {
+  white-space: nowrap;
+}
+
+.home-service-card-desc {
   color: var(--oui-text-3);
   font-size: var(--oui-font-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .home-resource-usage-list {
@@ -1475,8 +1510,8 @@ export default {
 }
 
 @media (max-width: 768px) {
-  .home-service-list {
-    grid-template-columns: 1fr;
+  .home-services-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .home-resource-info-list {

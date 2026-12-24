@@ -17,15 +17,10 @@
 
       <template v-else>
         <section class="oui-section">
-          <div class="oui-section-header">
-            <span class="oui-section-title">WAN 区域</span>
-            <span class="oui-muted">{{ simEntries.length }} 个移动数据 · {{ wanPortEntries.length }} 个有线网口</span>
-          </div>
           <div class="oui-section-body">
             <div class="wan-group">
               <div class="wan-group-header">
                 <span class="wan-group-title">移动数据</span>
-                <span class="oui-muted">点击任意链路进入配置</span>
               </div>
               <div class="wan-table-scroll">
                 <div class="wan-table">
@@ -41,16 +36,16 @@
                     <span></span>
                   </div>
                   <div
-                    v-for="(item, idx) in simEntries"
+                    v-for="item in simEntries"
                     :key="'sim-' + item.index"
                     class="wan-table-row wan-table-row-sim wan-table-row-clickable"
                     @click="editSubWan(item.wan, item.index)"
                   >
                     <span class="wan-cell-leading">
-                      <svg class="subnet-icon-svg" viewBox="0 0 23 23" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                        <path d="M6 3C5.44772 3 5 3.44772 5 4V20C5 20.5523 5.44772 21 6 21H18C18.5523 21 19 20.5523 19 20V8L14 3H6Z" class="wan-icon-doc"/>
-                        <path d="M14 3V7C14 7.55228 14.4477 8 15 8H19" class="wan-icon-doc-line"/>
-                        <text x="10" y="16" text-anchor="middle" font-size="12" font-weight="bold" class="wan-icon-text">{{ idx + 1 }}</text>
+                      <svg class="subnet-icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                        <path d="M6.5 3H14.5L20.5 9V19.5A1.5 1.5 0 0 1 19 21H6.5A1.5 1.5 0 0 1 5 19.5V4.5A1.5 1.5 0 0 1 6.5 3Z" class="wan-icon-sim"/>
+                        <rect x="8.5" y="10" width="8.5" height="7.5" rx="1.2" class="wan-icon-sim-chip"/>
+                        <path d="M8.5 12.5H17M8.5 15H17M12.75 10V17.5" class="wan-icon-sim-chip-line"/>
                       </svg>
                     </span>
                     <span class="wan-cell wan-cell-name" :title="item.wan.settings.alias">{{ item.wan.settings.alias }}</span>
@@ -79,7 +74,6 @@
             <div v-if="wanPortEntries.length > 0" class="wan-group">
               <div class="wan-group-header">
                 <span class="wan-group-title">有线网</span>
-                <span class="oui-muted">{{ wanPortEntries.length }} 个网口</span>
               </div>
               <div class="wan-table-scroll">
                 <div class="wan-table">
@@ -2100,21 +2094,29 @@ export default {
   flex: none;
 }
 
-.wan-icon-doc {
+.wan-table-row-sim .subnet-icon-svg {
+  width: 24px;
+  height: 24px;
+}
+
+.wan-icon-sim {
   fill: var(--el-color-success-light-9);
   stroke: var(--el-color-success);
   stroke-width: 1.5;
   stroke-linejoin: round;
 }
 
-.wan-icon-doc-line {
-  fill: none;
+.wan-icon-sim-chip {
+  fill: var(--oui-card-bg);
   stroke: var(--el-color-success);
-  stroke-width: 1.5;
+  stroke-width: 1.2;
 }
 
-.wan-icon-text {
-  fill: var(--el-color-success);
+.wan-icon-sim-chip-line {
+  fill: none;
+  stroke: var(--el-color-success);
+  stroke-width: 1;
+  stroke-linecap: round;
 }
 
 .wan-icon-screen {
