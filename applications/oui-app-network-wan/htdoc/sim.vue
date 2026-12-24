@@ -179,14 +179,20 @@
                   <div class="no-data" v-else-if="!monsc.cell.arfcn">
                     {{ $t('暂无数据') }}
                   </div>
-                  <div class="table-scroll" v-if="monsc.cell.arfcn">
+                  <div
+                    class="table-scroll resident-cell-scroll"
+                    v-if="monsc.cell.arfcn"
+                    title="点击展开查看完整列表"
+                    @click="openPreferDialog('resident')"
+                  >
                     <div class="sim-cell-table">
                       <div class="table-row header-row">
                         <div class="table-cell"><div class="cell-zh">频点</div><div class="cell-en">ARFCN</div></div>
                         <div class="table-cell"><div class="cell-zh">频段</div><div class="cell-en">Band</div></div>
                         <div class="table-cell" v-if="monsc.cell.type === 'nr'"><div class="cell-zh">子载波间隔</div><div class="cell-en">SCS</div></div>
                         <div class="table-cell"><div class="cell-zh">小区标识</div><div class="cell-en">Cell_ID</div></div>
-                        <div class="table-cell"><div class="cell-zh">物理小区ID</div><div class="cell-en">PCI</div></div>
+                        <div class="table-cell"><div class="cell-zh">物理小区ID</div><div class="cell-en">PCI(十六进制)</div></div>
+                        <div class="table-cell"><div class="cell-zh">物理小区ID</div><div class="cell-en">PCI(十进制)</div></div>
                         <div class="table-cell"><div class="cell-zh">跟踪区码</div><div class="cell-en">TAC</div></div>
                         <div class="table-cell"><div class="cell-zh">信号强度</div><div class="cell-en">RSRP/dBm</div></div>
                         <div class="table-cell"><div class="cell-zh">信号质量</div><div class="cell-en">RSRQ/dB</div></div>
@@ -198,7 +204,8 @@
                         <div class="table-cell">{{ getCellBand(monsc.cell.type, monsc.cell.arfcn) }}</div>
                         <div class="table-cell" v-if="monsc.cell.type === 'nr'">{{ formatScsKhz(monsc.cell.scs) }}</div>
                         <div class="table-cell">{{ monsc.cell.cell_id }}</div>
-                        <div class="table-cell">{{ monsc.cell.pci }}<span class="cell-sub">({{ parseInt(monsc.cell.pci, 16) || '-' }})</span></div>
+                        <div class="table-cell">{{ monsc.cell.pci }}</div>
+                        <div class="table-cell">{{ pciDecText(monsc.cell.pci) }}</div>
                         <div class="table-cell">{{ monsc.cell.tac }}</div>
                         <div class="table-cell"><span class="signal-badge" :class="getSignalColor(monsc.cell.rsrp, 'rsrp')">{{ monsc.cell.rsrp || '-' }}</span></div>
                         <div class="table-cell"><span class="signal-badge" :class="getSignalColor(monsc.cell.rsrq, 'rsrq')">{{ monsc.cell.rsrq || '-' }}</span></div>
@@ -222,6 +229,7 @@
                   <span class="status-label">锁状态:</span>
                   <span class="status-value">{{ lock.statusText }}</span>
                 </div>
+                <div v-if="lock.applyError" class="lock-apply-error">{{ lock.applyError }}</div>
                 <div v-if="!lock.unlocked" class="lock-table-scroll">
                   <div class="lock-table" :class="{ 'is-lte': !lock.isNr }">
                     <div class="lock-table-row lock-table-head">
@@ -446,22 +454,10 @@
                   <span class="status-label">锁状态:</span>
                   <span class="status-value">{{ lock.statusText }}</span>
                 </div>
-                <div v-if="!lock.unlocked" class="lock-table-scroll">
-                  <div class="lock-table" :class="{ 'is-lte': !lock.isNr }">
-                    <div class="lock-table-row lock-table-head">
-                      <div class="lock-table-cell"><div class="cell-zh">频段</div><div class="cell-en">Band</div></div>
-                      <div class="lock-table-cell"><div class="cell-zh">频点</div><div class="cell-en">ARFCN</div></div>
-                      <div class="lock-table-cell" v-if="lock.isNr"><div class="cell-zh">SCS</div><div class="cell-en">kHz</div></div>
-                      <div class="lock-table-cell"><div class="cell-zh">物理小区</div><div class="cell-en">PCI</div></div>
-                    </div>
-                    <div v-if="!lock.rows.length" class="lock-table-empty">暂无锁定参数</div>
-                    <div v-for="(row, rowIdx) in lock.rows" :key="rowIdx" class="lock-table-row">
-                      <div class="lock-table-cell">{{ row.band }}</div>
-                      <div class="lock-table-cell">{{ row.arfcn }}</div>
-                      <div class="lock-table-cell" v-if="lock.isNr">{{ row.scs }}</div>
-                      <div class="lock-table-cell">{{ row.pci }}</div>
-                    </div>
-                  </div>
+                <div v-if="lock.applyError" class="lock-apply-error">{{ lock.applyError }}</div>
+                <div class="lock-band-line">
+                  <span class="status-label">锁定频段:</span>
+                  <span class="status-value">{{ lock.bandText || '-' }}</span>
                 </div>
               </div>
             </section>
@@ -477,6 +473,7 @@
               <span class="oui-section-title">PCI小区设置</span>
             </div>
             <div class="oui-section-body">
+              <fieldset class="pci-lock-fieldset" :class="{ 'is-disabled': pciSettingsDisabled }" :disabled="pciSettingsDisabled">
               <el-form :model="settings" label-width="120px" class="config-form" label-align="left" label-position="left">
                 <!-- for="" 让 Element 用 div 渲染标签, 避免 label[for] 指向 radio-group 容器 -->
                 <el-form-item label="锁定方式" class="sim-lock-form-item" for="">
@@ -709,17 +706,18 @@
                         popper-class="sim-prefer-tip-popper"
                         placement="top"
                       >
-                        <el-button size="small" type="primary" @click="handlePreferReselectNow">立即重选</el-button>
+                        <el-button size="small" type="primary" :disabled="pciSettingsDisabled" @click="handlePreferReselectNow">立即重选</el-button>
                       </el-tooltip>
                     </div>
                   </el-form-item>
                 </template>
               </el-form>
+              </fieldset>
 
               <div class="oui-actionbar">
                 <el-button type="warning" @click="goBack">{{ $t('Back') }}</el-button>
-                <el-button type="danger" @click="resetConfig">{{ $t('Reset to Default') }}</el-button>
-                <el-button type="primary" @click="saveConfig">{{ $t('Save Configuration') }}</el-button>
+                <el-button type="danger" :disabled="pciSettingsDisabled" @click="resetConfig">{{ $t('Reset to Default') }}</el-button>
+                <el-button type="primary" :disabled="pciSettingsDisabled" @click="saveConfig">{{ $t('Save Configuration') }}</el-button>
               </div>
             </div>
           </section>
@@ -1189,7 +1187,9 @@ export default {
         pdp: { cid: '', pdp_type: '', apn: '', pdp_addr: '' },
         auth: { cid: '', auth_type: '', passwd: '', username: '', plmn: '' },
         nrfreqlock: { operatetype: '', forbid_flag: '', num: '', band: [], arfcn: [], scstype: [], pci: [] },
-        ltefreqlock: { operatetype: '', forbid_flag: '', num: '', band: [], arfcn: [], pci: [] }
+        ltefreqlock: { operatetype: '', forbid_flag: '', num: '', band: [], arfcn: [], pci: [] },
+        // 最近一次锁频/锁小区配置应用结果(失败原因等)
+        lockApply: null
       },
       settings: {
         index: '',
@@ -1238,6 +1238,9 @@ export default {
       clockOffset: 0,
       // 模组是否被系统识别(未安装模组 / 未上电时为 false)
       moduleExist: true,
+      // 已保存配置中的锁定状态: 频段锁与PCI锁/自动优选互斥, 用于禁用另一侧设置
+      savedBandLockActive: false,
+      savedPciLockActive: false,
       preferDialogVisible: false,
       preferDialogType: 'final',
       unsavedBaseline: '',
@@ -1288,9 +1291,11 @@ export default {
       this.$nextTick(() => {
         this.setupPciCardHeight()
         this.setupAtLogHeight()
-        // 开启自动优选小区时: 允许进入频段设置页, 但弹窗提示并禁用页面内所有设置
-        if (val === 'bandlock' && this.pciAutoSelect.enabled === true)
+        // 频段锁与PCI锁/自动优选互斥: 允许进入被锁定的一侧页面, 但弹窗提示并禁用页面内所有设置
+        if (val === 'bandlock' && this.bandSettingsDisabled)
           this.showBandSettingsLockedAlert()
+        else if (val === 'pcilock' && this.pciSettingsDisabled)
+          this.showPciSettingsLockedAlert()
       })
     },
     'settings.pci_mode'() {
@@ -1378,9 +1383,13 @@ export default {
         return vb - va
       })
     },
-    // 频段设置页是否禁用(开启自动优选小区时不允许设置频段)
+    // 频段设置页是否禁用(已设置锁PCI或自动优选小区时不允许设置频段)
     bandSettingsDisabled() {
-      return this.pciAutoSelect.enabled === true
+      return this.savedPciLockActive || this.pciAutoSelect.enabled === true
+    },
+    // PCI小区设置页是否禁用(已设置锁频段时不允许设置PCI)
+    pciSettingsDisabled() {
+      return this.savedBandLockActive
     },
     // 优选PCI小区: 状态文案(后端未开启自动优选时为未开启)
     preferStatusText() {
@@ -1510,6 +1519,16 @@ export default {
         }
         return rows
       }
+      const apply = this.realSettings.lockApply
+      const applyFailed = !!(apply && apply.ok === false && apply.error)
+      const errorRat = apply && apply.rat ? String(apply.rat) : 'both'
+      const errorFor = isNr => applyFailed && (errorRat === 'both' || errorRat === (isNr ? 'nr' : 'lte')) ? String(apply.error) : ''
+      const bandTextOf = rows => {
+        const bands = rows.map(row => row.band).filter(band => band && band !== '-')
+        return Array.from(new Set(bands)).join(', ')
+      }
+      const nrRows = buildRows(nr, true)
+      const lteRows = buildRows(lte, false)
       return [
         {
           key: 'nr',
@@ -1517,7 +1536,9 @@ export default {
           isNr: true,
           statusText: this.getFreqLockTypeText(nr.operatetype),
           unlocked: isUnlocked(nr.operatetype),
-          rows: buildRows(nr, true)
+          bandText: bandTextOf(nrRows),
+          applyError: errorFor(true),
+          rows: nrRows
         },
         {
           key: 'lte',
@@ -1525,17 +1546,30 @@ export default {
           isNr: false,
           statusText: this.getFreqLockTypeText(lte.operatetype),
           unlocked: isUnlocked(lte.operatetype),
-          rows: buildRows(lte, false)
+          bandText: bandTextOf(lteRows),
+          applyError: errorFor(false),
+          rows: lteRows
         }
       ]
     }
   },
   methods: {
-    // 开启自动优选小区后进入频段设置页的提示弹窗
+    // 已设置锁PCI/自动优选后进入频段设置页的提示弹窗
     showBandSettingsLockedAlert() {
+      const message = (this.pciAutoSelect.enabled === true || this.settings.pci_mode === 'prefer')
+        ? '已开启自动优选小区，不允许进行频段设置!'
+        : '已设置锁PCI小区，不允许进行频段设置!'
       this.$alert(
-        '已开启自动优选小区，不允许进行频段设置!',
+        message,
         '无法进行频段设置',
+        { type: 'warning', confirmButtonText: '知道了' }
+      ).catch(() => {})
+    },
+    // 已设置锁频段后进入PCI小区设置页的提示弹窗
+    showPciSettingsLockedAlert() {
+      this.$alert(
+        '已设置锁频段，不允许进行PCI小区设置!',
+        '无法进行PCI小区设置',
         { type: 'warning', confirmButtonText: '知道了' }
       ).catch(() => {})
     },
@@ -1781,7 +1815,11 @@ export default {
       this.monnc = data.monnc
       // 自动优选小区探测状态(父级通过 sim.getOverview 同步到 wanData)
       this.pciAutoSelect = data.pciAutoSelect || { enabled: false, running: false, remain: 0, round: 0, timeout: 0, count: 2, reason: '', nr: null, lte: null, cells: [], rounds: [] }
-      this.realSettings = data.realSettings
+      if (data.realSettings) {
+        if (data.realSettings.lockApply === undefined)
+          data.realSettings.lockApply = null
+        this.realSettings = data.realSettings
+      }
       if (!this.settingsInitialized) {
         this.settings.index = data.settings.index
         this.settings.enable = typeof data.settings.enable === 'boolean' ? data.settings.enable : true
@@ -1825,6 +1863,9 @@ export default {
         if (data.settings.nr_pci) {
           this.settings.nr_pci = data.settings.nr_pci
         }
+        if (data.settings.lte_pci) {
+          this.settings.lte_pci = data.settings.lte_pci
+        }
         // PCI小区设置方式: UCI pciAutoSelect=1 表示自动优选小区
         const autoSelect = data.settings.pciAutoSelect
         this.settings.pci_mode = (autoSelect === '1' || autoSelect === 'true' || autoSelect === 1 || autoSelect === true) ? 'prefer' : 'manual'
@@ -1839,6 +1880,11 @@ export default {
           .map(item => String(item).trim())
           .filter(item => item !== '' && item !== '000')
         this.settings.pci_prefer.exclude_pcis = excludeList.length ? excludeList : ['']
+        // 已保存配置的锁定类型(用于互斥禁用另一侧设置页)
+        this.savedBandLockActive = !this.settings.nrBandUnLock || !this.settings.lteBandUnLock
+        this.savedPciLockActive = this.settings.pci_mode === 'prefer'
+          || !!(this.settings.nr_pci && this.settings.nr_pci.enabled)
+          || !!(this.settings.lte_pci && this.settings.lte_pci.enabled)
         this.settingsInitialized = true
         this.$nextTick(() => this.resetUnsavedBaseline())
       }
@@ -2222,6 +2268,10 @@ export default {
     },
     // 保存配置
     saveConfig() {
+      if (this.simTab === 'bandlock' && this.bandSettingsDisabled)
+        return
+      if (this.simTab === 'pcilock' && this.pciSettingsDisabled)
+        return
       if (!this.settings.interface) {
         this.$message.error('The network interface must be specified!')
         return
@@ -2255,24 +2305,47 @@ export default {
         this.$message.error('请至少启用一个网络探测地址')
         return
       }
-      // 优选PCI小区模式下由模组自动选优, 不做手动锁定的参数校验
-      const isManualPciMode = this.settings.pci_mode !== 'prefer'
-      if (isManualPciMode && this.settings.nr_pci && this.settings.nr_pci.enabled && !this.settings.nrBandUnLock) {
-        this.$message.error('锁NR频段和锁NR PCI不允许同时设置，请先解锁其中一个')
-        return
+      // 频段锁与PCI锁/自动优选互斥:
+      // 设置锁频段时自动解锁所有PCI; 设置锁PCI或自动优选时自动解锁所有频段
+      let nrBand = this.settings.nrBand
+      let lteBand = this.settings.lteBand
+      const hasBandLock = !!(nrBand && nrBand !== 'unlocked' && nrBand !== 'none')
+        || !!(lteBand && lteBand !== 'unlocked' && lteBand !== 'none')
+      let pciMode = this.settings.pci_mode
+      let nrPciEnabled = !!(this.settings.nr_pci && this.settings.nr_pci.enabled)
+      let ltePciEnabled = !!(this.settings.lte_pci && this.settings.lte_pci.enabled)
+      const hasPciLock = pciMode === 'prefer' || (pciMode === 'manual' && (nrPciEnabled || ltePciEnabled))
+      if (hasBandLock) {
+        pciMode = 'manual'
+        this.settings.pci_mode = 'manual'
+        this.settings.nr_pci.enabled = false
+        this.handleNRPciUnlock()
+        this.settings.lte_pci.enabled = false
+        this.handleLtePciUnlock()
+        nrPciEnabled = false
+        ltePciEnabled = false
+      } else if (hasPciLock) {
+        nrBand = 'unlocked'
+        lteBand = 'unlocked'
+        this.settings.nrBand = 'unlocked'
+        this.settings.nrBandUnLock = true
+        this.settings.nrBandLockEnabled = false
+        this.settings.lteBand = 'unlocked'
+        this.settings.lteBandUnLock = true
+        this.settings.lteBandLockEnabled = false
       }
-      const nrPciEntries = isManualPciMode ? this.settings.nr_pci.items.filter(e => e.enabled) : []
+      const finalBandActive = !!(nrBand && nrBand !== 'unlocked' && nrBand !== 'none')
+        || !!(lteBand && lteBand !== 'unlocked' && lteBand !== 'none')
+      // 优选PCI小区模式下由模组自动选优, 不做手动锁定的参数校验
+      const isManualPciMode = pciMode !== 'prefer'
+      const nrPciEntries = isManualPciMode && nrPciEnabled ? this.settings.nr_pci.items.filter(e => e.enabled) : []
       for (const e of nrPciEntries) {
         if (!e.pcid || !e.band || !e.freq || e.scs === '') {
           this.$message.error('请完整填写NR PCI锁定参数: PCID/频段/频点/子载波间隔')
           return
         }
       }
-      if (isManualPciMode && this.settings.lte_pci && this.settings.lte_pci.enabled && !this.settings.lteBandUnLock) {
-        this.$message.error('锁LTE频段和锁LTE PCI不允许同时设置，请先解锁其中一个')
-        return
-      }
-      const ltePciEntries = isManualPciMode ? this.settings.lte_pci.items.filter(e => e.enabled) : []
+      const ltePciEntries = isManualPciMode && ltePciEnabled ? this.settings.lte_pci.items.filter(e => e.enabled) : []
       for (const e of ltePciEntries) {
         if (!e.pcid || !e.band || !e.freq) {
           this.$message.error('请完整填写LTE PCI锁定参数: PCID/频段/频点')
@@ -2283,11 +2356,15 @@ export default {
         this.$message.error('请设置小区PCID 或 解锁小区!')
         return
       }
+      const finalPciActive = pciMode === 'prefer' || (pciMode === 'manual' && (nrPciEnabled || ltePciEnabled))
       const payload = {
         ...this.settings,
+        nrBand,
+        lteBand,
+        pci_mode: pciMode,
         nr_pci: {
           ...this.settings.nr_pci,
-          enabled: isManualPciMode && this.settings.nr_pci.enabled,
+          enabled: isManualPciMode && nrPciEnabled,
           items: nrPciEntries.map(e => ({
             enabled: true,
             pcid: String(e.pcid),
@@ -2298,7 +2375,7 @@ export default {
         },
         lte_pci: {
           ...this.settings.lte_pci,
-          enabled: isManualPciMode && this.settings.lte_pci.enabled,
+          enabled: isManualPciMode && ltePciEnabled,
           items: ltePciEntries.map(e => ({
             enabled: true,
             pcid: String(e.pcid),
@@ -2309,16 +2386,82 @@ export default {
         // 网络探测地址: 使用校验并去空白后的列表
         detection_hosts: detectionHosts
       }
+      // 频段设置保存时先立即更新状态卡片, AT指令执行结果返回后再用真实结果覆盖
+      const lockBeforeSave = {
+        nr: { ...this.realSettings.nrfreqlock },
+        lte: { ...this.realSettings.ltefreqlock },
+        lockApply: this.realSettings.lockApply
+      }
+      if (this.simTab === 'bandlock') {
+        this.realSettings.nrfreqlock = this.buildBandLockSnapshot('n', nrBand)
+        this.realSettings.ltefreqlock = this.buildBandLockSnapshot('b', lteBand)
+        this.realSettings.lockApply = null
+      }
+      const restoreLockBeforeSave = () => {
+        this.realSettings.nrfreqlock = lockBeforeSave.nr
+        this.realSettings.ltefreqlock = lockBeforeSave.lte
+        this.realSettings.lockApply = lockBeforeSave.lockApply
+      }
       this.$oui.call('sim', 'changeSimSettings', payload).then((response) => {
         if (response && response.code === 0) {
+          const applyResult = response.lockApply || null
+          if (applyResult) {
+            if (applyResult.ok === false)
+              restoreLockBeforeSave()
+            this.applyLockApplyResult(applyResult)
+          }
+          this.savedBandLockActive = finalBandActive
+          this.savedPciLockActive = finalPciActive
           this.resetUnsavedBaseline()
-          this.$message.success('设置成功')
+          if (applyResult && applyResult.ok === false)
+            this.$message.warning(`配置已保存，但锁频设置未生效: ${applyResult.error || '未知错误'}`)
+          else
+            this.$message.success('设置成功')
           this.$emit('saved')
-        } else
+        } else {
+          restoreLockBeforeSave()
           this.$message.error((response && response.msg) || '设置失败')
+        }
       }).catch(() => {
+        restoreLockBeforeSave()
         this.$message.error('设置失败')
       })
+    },
+    // 生成锁频段状态快照(用于保存后立即更新状态卡片)
+    buildBandLockSnapshot(prefix, value) {
+      const isNr = prefix === 'n'
+      const raw = String(value === null || value === undefined ? '' : value).trim().toLowerCase()
+      if (!raw || raw === 'unlocked' || raw === 'none') {
+        return isNr
+          ? { operatetype: '0', forbid_flag: '0', num: '0', band: [], arfcn: [], scstype: [], pci: [] }
+          : { operatetype: '0', forbid_flag: '0', num: '0', band: [], arfcn: [], pci: [] }
+      }
+      const bands = raw.split(',')
+        .map(item => item.trim().replace(/^[nNbB]/, ''))
+        .filter(Boolean)
+      const snapshot = {
+        operatetype: '3',
+        forbid_flag: '0',
+        num: String(bands.length),
+        band: bands,
+        arfcn: [],
+        pci: []
+      }
+      if (isNr)
+        snapshot.scstype = []
+      return snapshot
+    },
+    // 应用锁频/锁小区配置结果: 成功时立即更新状态卡片, 失败时记录原因供状态卡片显示
+    applyLockApplyResult(result) {
+      if (!result || typeof result !== 'object')
+        return
+      this.realSettings.lockApply = result
+      if (result.ok === true) {
+        if (result.nr && typeof result.nr === 'object')
+          this.realSettings.nrfreqlock = { ...this.realSettings.nrfreqlock, ...result.nr }
+        if (result.lte && typeof result.lte === 'object')
+          this.realSettings.ltefreqlock = { ...this.realSettings.ltefreqlock, ...result.lte }
+      }
     },
     resetConfig() {
       this.$confirm(this.$t('Are you sure to reset to default configuration?'), this.$t('Confirm Reset'), { type: 'warning' }).then(() => {
@@ -2341,8 +2484,12 @@ export default {
         this.settings.detection_hosts = DEFAULT_DETECTION_HOSTS.map(host => ({ host, enabled: true }))
         this.$oui.call('sim', 'changeSimSettings', this.settings).then((response) => {
           if (response && response.code === 0) {
+            if (response.lockApply)
+              this.applyLockApplyResult(response.lockApply)
             this.$oui.call('sim', 'changeSimEnable', this.settings).then((res) => {
               if (res === 0) {
+                this.savedBandLockActive = false
+                this.savedPciLockActive = false
                 this.resetUnsavedBaseline()
                 this.$message.success(this.$t('Configuration reset successfully'))
               }
@@ -2605,7 +2752,7 @@ export default {
 }
 
 .resident-card .sim-cell-table {
-  min-width: 760px;
+  min-width: 800px;
 }
 
 .resident-card .table-row {
@@ -2816,6 +2963,25 @@ export default {
   padding-bottom: var(--oui-space-2);
   margin-bottom: var(--oui-space-2);
   border-bottom: var(--oui-border);
+}
+
+/* 锁频段设置页: 直接一行显示当前锁定频段 */
+.lock-band-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oui-space-3);
+  padding: var(--oui-space-2) 0;
+}
+
+/* 锁频/锁小区配置应用失败原因 */
+.lock-apply-error {
+  margin-bottom: var(--oui-space-2);
+  color: var(--el-color-danger);
+  font-size: var(--oui-font-caption);
+  font-weight: 500;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .lock-table-scroll {
@@ -3464,6 +3630,23 @@ export default {
 /* --------------------------------------------------------------------------
    锁 PCI 小区
    -------------------------------------------------------------------------- */
+
+/* 已设置锁频段时, 禁用整个PCI小区设置表单 */
+.pci-lock-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pci-lock-fieldset.is-disabled {
+  opacity: .55;
+  pointer-events: none;
+}
+
+.pci-lock-fieldset.is-disabled :deep(.el-form-item__label) {
+  color: var(--oui-text-3);
+}
 
 .sim-lock-form-item,
 .sim-lock-form-item :deep(.el-form-item__content) {

@@ -203,6 +203,50 @@ local function getPciAutoSelectFile(ifname)
     return string.format("/tmp/tracker-sim/%s.autoPciSelect", ifname)
 end
 
+-- 锁频/锁小区配置应用结果文件路径(由 34663301.sh 应用锁配置后写入)
+local function getLockApplyFile(ifname)
+    return string.format("/tmp/tracker-sim/%s.lockApply.json", ifname)
+end
+
+local function readLockApplyResult(ifname)
+    local f = io.open(getLockApplyFile(ifname), "r")
+    if not f then
+        return nil
+    end
+    local raw = f:read("*a")
+    f:close()
+    local ok, parsed = pcall(cjson.decode, raw or '')
+    if ok and type(parsed) == 'table' then
+        return parsed
+    end
+    return nil
+end
+
+local function writeLockApplyResult(ifname, result)
+    local f = io.open(getLockApplyFile(ifname), "w")
+    if f then
+        f:write(cjson.encode(result))
+        f:close()
+    end
+end
+
+local function getLockApplyJson(ifname)
+    local result = readLockApplyResult(ifname)
+    if not result then
+        return ""
+    end
+    return cjson.encode(result)
+end
+
+-- 判断频段锁配置是否为已锁定(非 unlocked/none)
+local function isLockedBandValue(value)
+    if value == nil then
+        return false
+    end
+    local v = tostring(value)
+    return v ~= '' and v ~= 'unlocked' and v ~= 'none'
+end
+
 -- 获取自动优选小区探测状态
 -- 探测中返回剩余秒数与已探测轮次; 探测完成后返回tracker-sim选出的最稳定NR/LTE小区
 local function getPciAutoSelectStatus(ifname)
@@ -869,14 +913,16 @@ function M.getModuleSettings(ifname)
     local auth = getModuleSettingsAUTH(ifname)
     local nrfreqlock = getModuleSettingsNRLock(ifname)
     local ltefreqlock = getModuleSettingsLTELock(ifname)
+    local lockApply = getLockApplyJson(ifname)
 
     local ret = string.format(
-        '{"rat":"%s","pdp":%s,"auth":%s,"nrfreqlock":%s,"ltefreqlock":%s}',
+        '{"rat":"%s","pdp":%s,"auth":%s,"nrfreqlock":%s,"ltefreqlock":%s,"lockApply":%s}',
         rat:gsub('\\', '\\\\'):gsub('"', '\\"'),
         pdp ~= "" and pdp or "null",
         auth ~= "" and auth or "null",
         nrfreqlock ~= "" and nrfreqlock or "null",
-        ltefreqlock ~= "" and ltefreqlock or "null"
+        ltefreqlock ~= "" and ltefreqlock or "null",
+        lockApply ~= "" and lockApply or "null"
     )
 
     -- log.info(ret)
@@ -982,7 +1028,7 @@ function M.getSimUciSettings(ifname)
 end
 
 -- 更改入网方式
-local function setSimNet(ifname, net)
+local function setSimNet(ifname, net, skipDial)
     
     if nil == ifname or '' == ifname then
         log.error('ifname is nil!')
@@ -1013,13 +1059,15 @@ local function setSimNet(ifname, net)
 
     local interface = c:get('sim', ifname, 'logicInterface')
     
-    dial(ifname)
+    if not skipDial then
+        dial(ifname)
+    end
     
     return true
 end
 
 -- 更改apn
-local function setSimAPN(ifname, apn)
+local function setSimAPN(ifname, apn, skipDial)
 
     if nil == ifname or '' == ifname then
         log.error('ifname is nil!')
@@ -1042,7 +1090,9 @@ local function setSimAPN(ifname, apn)
     c:set("sim", ifname, 'apn', apn)
     c:commit('sim')
 
-    dial(ifname)
+    if not skipDial then
+        dial(ifname)
+    end
 
     return true
 end
@@ -1103,7 +1153,7 @@ local function setSimPCID(ifname, PCID)
 end
 
 -- 锁NR PCI小区
-local function setSimNRPCID(ifname, PCID)
+local function setSimNRPCID(ifname, PCID, skipDial)
 
     if nil == ifname or '' == ifname then
         log.error('ifname is nil!')
@@ -1129,7 +1179,7 @@ local function setSimNRPCID(ifname, PCID)
         c:set("sim", ifname, 'nrPciLockEnable', 'unlocked')
         c:commit('sim')
         -- 从锁定切换为解锁时需要重拨, 让模组下发 NRFREQLOCK=0 解除锁定
-        if was_locked then
+        if was_locked and not skipDial then
             dial(ifname)
         end
         return true
@@ -1170,13 +1220,15 @@ local function setSimNRPCID(ifname, PCID)
 
     c:commit('sim')
 
-    dial(ifname)
+    if not skipDial then
+        dial(ifname)
+    end
 
     return true
 end
 
 -- 锁LTE PCI小区
-local function setSimLTEPCID(ifname, PCID)
+local function setSimLTEPCID(ifname, PCID, skipDial)
 
     if nil == ifname or '' == ifname then
         log.error('ifname is nil!')
@@ -1201,7 +1253,7 @@ local function setSimLTEPCID(ifname, PCID)
         c:set("sim", ifname, 'ltePciLockEnable', 'unlocked')
         c:commit('sim')
         -- 从锁定切换为解锁时需要重拨, 让模组下发 LTEFREQLOCK=0 解除锁定
-        if was_locked then
+        if was_locked and not skipDial then
             dial(ifname)
         end
         return true
@@ -1239,13 +1291,15 @@ local function setSimLTEPCID(ifname, PCID)
 
     c:commit('sim')
 
-    dial(ifname)
+    if not skipDial then
+        dial(ifname)
+    end
 
     return true
 end
 
 -- 更改鉴权、用户名、密码
-local function setSimAuth(ifname, auth, apn, username, password)
+local function setSimAuth(ifname, auth, apn, username, password, skipDial)
     
     if nil == ifname or '' == ifname then
         log.error('ifname is nil!')
@@ -1276,7 +1330,9 @@ local function setSimAuth(ifname, auth, apn, username, password)
     c:set("sim", ifname, 'passwd', password)
     c:commit('sim')
 
-    dial(ifname)
+    if not skipDial then
+        dial(ifname)
+    end
     return true
 end
 
@@ -1320,7 +1376,7 @@ end
 -- pciMode: prefer=自动优选小区(写入pciAutoSelect=1) / 其他=手动锁小区(pciAutoSelect=0)
 -- prefer: { timeout=探测时长秒数, count=优选小区数量(1-5), exclude_pcis={排除的小区PCI(十进制)} }
 -- 参数发生变化时复位探测文件并重新拨号, 由tracker-sim重新探测优选
-local function setSimPCIAutoSelect(ifname, pciMode, prefer)
+local function setSimPCIAutoSelect(ifname, pciMode, prefer, skipDial)
 
     if nil == ifname or '' == ifname then
         log.error('ifname is nil!')
@@ -1388,7 +1444,9 @@ local function setSimPCIAutoSelect(ifname, pciMode, prefer)
 
     -- 复位探测文件并重新拨号: 解除上一次优选锁定的小区, 由tracker-sim重新探测
     exec(string.format("rm -f %s", getPciAutoSelectFile(ifname)))
-    dial(ifname)
+    if not skipDial then
+        dial(ifname)
+    end
 
     return true
 end
@@ -1445,38 +1503,157 @@ local function setSimDetectionHosts(ifname, hosts)
     return ok ~= false
 end
 
+-- 模组是否在位(检查UCI usb/ttyUSB对应的sysfs目录)
+local function isModulePresent(ifname)
+    local c = uci.cursor()
+    local usb = c:get('sim', ifname, 'usb')
+    local tty = c:get('sim', ifname, 'ttyUSB')
+    if not usb or usb == '' or not tty or tty == '' then
+        return false
+    end
+    local f = io.open(usb, 'r')
+    if not f then
+        return false
+    end
+    f:close()
+    local out = exec(string.format("test -d '%s/%s' && echo 1 || echo 0", usb, tty))
+    return out:match('1') ~= nil
+end
+
+-- SIM 卡是否明确不在位/未识别(以 tracker-sim 写入的状态文件为准)
+local function isSimAbsent(ifname)
+    local status = getRealTimeStatusSim(ifname) or ''
+    local lower = string.lower(status)
+    if status ~= '' and (string.find(lower, 'not inserted', 1, true) or string.find(lower, 'sim removed', 1, true)) then
+        return true
+    end
+    if status == '' then
+        return false
+    end
+    return (getSimICCID(ifname) or '') == ''
+end
+
 -- 更改配置
 function M.changeSimSettings(params)
-    
+
     local ifname = getIfname(params)
+    if nil == ifname or '' == ifname then
+        log.error('changeSimSettings: ifname is nil')
+        return { code = -1, msg = 'ifname is nil' }
+    end
+
+    local nrBand = params.nrBand
+    local lteBand = params.lteBand
+    local nrPci = params.nr_pci
+    local ltePci = params.lte_pci
+    local pciMode = params.pci_mode
+    if type(nrPci) ~= 'table' then
+        nrPci = { enabled = false }
+    end
+    if type(ltePci) ~= 'table' then
+        ltePci = { enabled = false }
+    end
+
+    -- 频段锁与 PCI 锁/自动优选互斥:
+    -- 设置了锁频段 -> 解锁所有PCI; 设置了锁PCI或自动优选 -> 解锁所有频段
+    local bandActive = isLockedBandValue(nrBand) or isLockedBandValue(lteBand)
+    local pciActive = (pciMode == 'prefer') or nrPci.enabled == true or ltePci.enabled == true
+    if bandActive then
+        nrPci = { enabled = false, reSelEnabled = nrPci.reSelEnabled, items = nrPci.items or {} }
+        ltePci = { enabled = false, reSelEnabled = ltePci.reSelEnabled, items = ltePci.items or {} }
+        pciMode = 'manual'
+        pciActive = false
+    elseif pciActive then
+        nrBand = 'unlocked'
+        lteBand = 'unlocked'
+    end
 
     log.info(string.format("index:%s %s net:%s", params.index, params.alias, params.net))
     log.info(string.format("index:%s %s apn:%s auth:%s username:%s passwd:%s", params.index, params.alias, params.apn, params.auth, params.username, params.password))
-    log.info(string.format("index:%s %s nrBandLock:%s", params.index, params.alias, params.nrBand))
-    log.info(string.format("index:%s %s lteBandLock:%s", params.index, params.alias, params.lteBand))
+    log.info(string.format("index:%s %s nrBandLock:%s", params.index, params.alias, tostring(nrBand)))
+    log.info(string.format("index:%s %s lteBandLock:%s", params.index, params.alias, tostring(lteBand)))
     log.info(string.format("index:%s %s NR PCI Lock: enable:%s items:%s", params.index, params.alias,
-                        tostring(params.nr_pci and params.nr_pci.enabled), tostring(#((params.nr_pci and params.nr_pci.items) or {}))))
+                        tostring(nrPci.enabled), tostring(#(nrPci.items or {}))))
     log.info(string.format("index:%s %s LTE PCI Lock: enable:%s items:%s", params.index, params.alias,
-                        tostring(params.lte_pci and params.lte_pci.enabled), tostring(#((params.lte_pci and params.lte_pci.items) or {}))))
+                        tostring(ltePci.enabled), tostring(#(ltePci.items or {}))))
     log.info(string.format("index:%s %s pciMode:%s pciPrefer:%s", params.index, params.alias,
-                        tostring(params.pci_mode), cjson.encode(params.pci_prefer or {})))
+                        tostring(pciMode), cjson.encode(params.pci_prefer or {})))
     log.info(string.format("index:%s %s detectionHosts:%s", params.index, params.alias,
                         cjson.encode(params.detection_hosts or {})))
 
-    setSimNRBand(ifname, params.nrBand)
-    setSimLTEBand(ifname, params.lteBand)
-    setSimNet(ifname, params.net)
-    setSimAPN(ifname, params.apn)
-    setSimNRPCID(ifname, params.nr_pci)
-    setSimLTEPCID(ifname, params.lte_pci)
-    setSimAuth(ifname, params.auth, params.apn, params.username, params.password)
-    setSimPCIAutoSelect(ifname, params.pci_mode, params.pci_prefer)
+    local oldC = uci.cursor()
+    local oldNrBand = oldC:get('sim', ifname, 'nrBandLock')
+    local oldLteBand = oldC:get('sim', ifname, 'lteBandLock')
+    local oldNrPci = tostring(oldC:get('sim', ifname, 'nrPciLockEnable') or '')
+    local oldLtePci = tostring(oldC:get('sim', ifname, 'ltePciLockEnable') or '')
+    local oldAuto = tostring(oldC:get('sim', ifname, 'pciAutoSelect') or '')
+    local lockRelated = bandActive or pciActive
+        or isLockedBandValue(oldNrBand) or isLockedBandValue(oldLteBand)
+        or oldNrPci == 'locked' or oldLtePci == 'locked'
+        or oldAuto == '1' or oldAuto == 'true'
+
+    -- 清除上次锁应用结果, 本次拨号后由 34663301.sh 重新写入
+    os.remove(getLockApplyFile(ifname))
+
+    -- 配置统一写入后只触发一次拨号, 避免重复拨号导致锁配置被多次应用
+    setSimNRBand(ifname, nrBand)
+    setSimLTEBand(ifname, lteBand)
+    setSimNet(ifname, params.net, true)
+    setSimAPN(ifname, params.apn, true)
+    setSimNRPCID(ifname, nrPci, true)
+    setSimLTEPCID(ifname, ltePci, true)
+    setSimAuth(ifname, params.auth, params.apn, params.username, params.password, true)
+    setSimPCIAutoSelect(ifname, pciMode, params.pci_prefer, true)
     if not setSimDetectionHosts(ifname, params.detection_hosts) then
         log.error(ifname, 'set detectionHosts failed')
         return { code = -1, msg = 'detectionHosts write failed' }
     end
 
-    return { code = 0 }
+    -- 预检模组与SIM卡, 让失败原因可以立即返回
+    if lockRelated then
+        local precheckError = nil
+        if not isModulePresent(ifname) then
+            precheckError = '模组不存在'
+        elseif isSimAbsent(ifname) then
+            precheckError = '无SIM卡'
+        end
+        if precheckError then
+            writeLockApplyResult(ifname, {
+                timestamp = os.time(),
+                ok = false,
+                error = precheckError,
+                detail = precheckError,
+                rat = 'both'
+            })
+        end
+    end
+
+    -- 触发拨号, 由 ncm/tracker 异步应用锁配置
+    dial(ifname)
+
+    if not lockRelated then
+        return { code = 0 }
+    end
+
+    -- 等待本次锁配置应用结果(通常 1-2 秒内写入), 以便保存后立即返回给前端更新状态卡片
+    local applyResult = readLockApplyResult(ifname)
+    local tries = 0
+    while not applyResult and tries < 10 do
+        exec('sleep 1')
+        tries = tries + 1
+        applyResult = readLockApplyResult(ifname)
+    end
+    if not applyResult then
+        applyResult = {
+            timestamp = os.time(),
+            ok = false,
+            error = '未知错误',
+            detail = '等待锁频配置应用结果超时',
+            rat = 'both'
+        }
+        writeLockApplyResult(ifname, applyResult)
+    end
+    return { code = 0, lockApply = applyResult }
 end
 
 -- 更改链路使能

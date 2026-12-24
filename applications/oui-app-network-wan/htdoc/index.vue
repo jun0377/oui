@@ -399,7 +399,9 @@ const createDefaultWanLink = (index) => {
         band: [],
         arfcn: [],
         pci: []
-      }
+      },
+      // 最近一次锁频/锁小区配置应用结果(成功/失败原因)
+      lockApply: null
     },
     // 实时状态
     status: {
@@ -1170,6 +1172,9 @@ export default {
             if (data.ltefreqlock.arfcn) real.ltefreqlock.arfcn = data.ltefreqlock.arfcn
             if (data.ltefreqlock.pci) real.ltefreqlock.pci = data.ltefreqlock.pci
           }
+          // 锁频/锁小区配置应用结果(失败原因等)
+          if (data.lockApply !== undefined)
+            real.lockApply = data.lockApply || null
         })
       })
     },
@@ -1638,6 +1643,23 @@ export default {
               band: nrPciBandList[i] || '',
               freq: nrPciFreqList[i] || '',
               scs: nrPciScsList[i] || ''
+            }))
+          }
+        }
+        if (data.ltePciLockEnable) settings.ltePciLockEnable = data.ltePciLockEnable
+        // 从UCI列表重建 lte_pci.items
+        const ltePciPcidList = Array.isArray(data.ltePciPcid) ? data.ltePciPcid : (data.ltePciPcid ? [data.ltePciPcid] : [])
+        const ltePciBandList = Array.isArray(data.ltePciBand) ? data.ltePciBand : (data.ltePciBand ? [data.ltePciBand] : [])
+        const ltePciFreqList = Array.isArray(data.ltePciFreq) ? data.ltePciFreq : (data.ltePciFreq ? [data.ltePciFreq] : [])
+        if (ltePciPcidList.length) {
+          settings.lte_pci = {
+            enabled: data.ltePciLockEnable === 'locked',
+            reSelEnabled: true,
+            items: ltePciPcidList.map((pcid, i) => ({
+              enabled: true,
+              pcid: pcid || '',
+              band: ltePciBandList[i] || '',
+              freq: ltePciFreqList[i] || ''
             }))
           }
         }
