@@ -163,6 +163,27 @@ local function getSimConfPCIAutoSelectTimeout(ifname)
     return value
 end
 
+-- 获取自动优选小区数量(1-5, 默认2)
+local function getSimConfPCIAutoSelectCount(ifname)
+
+    if nil == ifname or '' == ifname then
+        log.error('ifname is nil!')
+        return false
+    end
+
+    local c = uci.cursor()
+    -- c:get() 会额外返回选项类型, 先单独取值再转数字
+    local raw = c:get('sim', ifname, 'pciAutoSelectCount')
+    local value = tonumber(raw) or 2
+    value = math.floor(value)
+    if value < 1 then
+        value = 1
+    elseif value > 5 then
+        value = 5
+    end
+    return value
+end
+
 -- 获取自动优选小区排除的小区PCI列表(十进制, 000为占位符)
 local function getSimConfPCIAutoSelectExclude(ifname)
 
@@ -179,7 +200,7 @@ end
 -- 优选小区探测文件路径
 -- 探测结果仅本次运行有效, 由tracker-sim保存在tmpfs中, 不写入UCI配置文件
 local function getPciAutoSelectFile(ifname)
-    return string.format("/tmp/tracker-sim/%s/autoPciSelect", ifname)
+    return string.format("/tmp/tracker-sim/%s.autoPciSelect", ifname)
 end
 
 -- 获取自动优选小区探测状态
@@ -193,6 +214,7 @@ local function getPciAutoSelectStatus(ifname)
 
     local enabled = getSimConfPCIAutoSelect(ifname)
     local timeout = tonumber(getSimConfPCIAutoSelectTimeout(ifname)) or 60
+    local count = getSimConfPCIAutoSelectCount(ifname)
 
     local status = {
         enabled = (enabled == '1' or enabled == 'true'),
@@ -200,7 +222,10 @@ local function getPciAutoSelectStatus(ifname)
         remain = 0,
         round = 0,
         timeout = timeout,
-        reason = ''
+        count = count,
+        reason = '',
+        cells = {},
+        rounds = {}
     }
 
     local f = io.open(getPciAutoSelectFile(ifname), "r")
@@ -225,6 +250,39 @@ local function getPciAutoSelectStatus(ifname)
     status.timeout = tonumber(probe.timeout) or timeout
     status.round = type(probe.pci_data) == 'table' and #probe.pci_data or 0
 
+    -- 每轮探测结果: 用于前端在探测过程中逐轮展示
+    if type(probe.pci_data) == 'table' then
+        local function normalize_cells(list)
+            local cells = {}
+            if type(list) ~= 'table' then
+                return cells
+            end
+            for _, cell in ipairs(list) do
+                if type(cell) == 'table' then
+                    cells[#cells + 1] = {
+                        arfcn = cell.arfcn or '',
+                        pci = cell.pci or '',
+                        rsrp = cell.rsrp or '',
+                        rsrq = cell.rsrq or '',
+                        sinr = cell.sinr or '',
+                        rxlev = cell.rxlev or cell.rssi or ''
+                    }
+                end
+            end
+            return cells
+        end
+        for i, round in ipairs(probe.pci_data) do
+            if type(round) == 'table' then
+                status.rounds[#status.rounds + 1] = {
+                    round = i,
+                    timestamp = tonumber(round.timestamp) or 0,
+                    nr = normalize_cells(round.nr_pci),
+                    lte = normalize_cells(round.lte_pci)
+                }
+            end
+        end
+    end
+
     local start_ts = tonumber(probe.start_timestamp) or 0
     local stop_ts = tonumber(probe.stop_timestamp) or 0
     if stop_ts == 0 and start_ts > 0 then
@@ -238,6 +296,7 @@ local function getPciAutoSelectStatus(ifname)
         status.reason = probe.result.reason or ''
         status.nr = probe.result.nr
         status.lte = probe.result.lte
+        status.cells = type(probe.result.cells) == 'table' and probe.result.cells or {}
         status.finished_at = probe.result.timestamp
     end
 
@@ -1259,7 +1318,7 @@ end
 
 -- 更改自动优选小区配置
 -- pciMode: prefer=自动优选小区(写入pciAutoSelect=1) / 其他=手动锁小区(pciAutoSelect=0)
--- prefer: { timeout=探测超时秒数, exclude_pcis={排除的小区PCI(十进制)} }
+-- prefer: { timeout=探测时长秒数, count=优选小区数量(1-5), exclude_pcis={排除的小区PCI(十进制)} }
 -- 参数发生变化时复位探测文件并重新拨号, 由tracker-sim重新探测优选
 local function setSimPCIAutoSelect(ifname, pciMode, prefer)
 
@@ -1276,6 +1335,12 @@ local function setSimPCIAutoSelect(ifname, pciMode, prefer)
     prefer = prefer or {}
     local enabled = (pciMode == 'prefer') and '1' or '0'
     local timeout = tonumber(prefer.timeout) or 60
+    local count = math.floor(tonumber(prefer.count) or 2)
+    if count < 1 then
+        count = 1
+    elseif count > 5 then
+        count = 5
+    end
 
     -- 排除的小区PCI列表(十进制), 没有有效值时写入占位符000
     local exclude_list = {}
@@ -1295,6 +1360,7 @@ local function setSimPCIAutoSelect(ifname, pciMode, prefer)
     local c = uci.cursor()
     local old_enabled = tostring(getSimConfPCIAutoSelect(ifname) or '')
     local old_timeout = tonumber(getSimConfPCIAutoSelectTimeout(ifname)) or 60
+    local old_count = getSimConfPCIAutoSelectCount(ifname)
     local old_exclude = getSimConfPCIAutoSelectExclude(ifname)
     if type(old_exclude) ~= 'table' then
         old_exclude = { tostring(old_exclude or '') }
@@ -1303,10 +1369,12 @@ local function setSimPCIAutoSelect(ifname, pciMode, prefer)
     -- 只有参数变化时才复位探测
     local changed = (old_enabled ~= enabled)
         or (old_timeout ~= timeout)
+        or (old_count ~= count)
         or (table.concat(old_exclude, ',') ~= table.concat(exclude_list, ','))
 
     c:set("sim", ifname, 'pciAutoSelect', enabled)
     c:set("sim", ifname, 'pciAutoSelectTimeout', tostring(timeout))
+    c:set("sim", ifname, 'pciAutoSelectCount', tostring(count))
     c:delete("sim", ifname, 'pciAutoSelectExclude')
     c:set("sim", ifname, 'pciAutoSelectExclude', exclude_list)
     c:commit('sim')
@@ -1316,7 +1384,7 @@ local function setSimPCIAutoSelect(ifname, pciMode, prefer)
         return true
     end
 
-    log.info(ifname, 'set pciAutoSelect:', enabled, 'timeout:', timeout, 'exclude:', table.concat(exclude_list, ' '))
+    log.info(ifname, 'set pciAutoSelect:', enabled, 'timeout:', timeout, 'count:', count, 'exclude:', table.concat(exclude_list, ' '))
 
     -- 复位探测文件并重新拨号: 解除上一次优选锁定的小区, 由tracker-sim重新探测
     exec(string.format("rm -f %s", getPciAutoSelectFile(ifname)))

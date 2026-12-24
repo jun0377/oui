@@ -366,9 +366,12 @@ const createDefaultWanLink = (index) => {
       remain: 0,
       round: 0,
       timeout: 0,
+      count: 2,
       reason: '',
       nr: null,
-      lte: null
+      lte: null,
+      cells: [],
+      rounds: []
     },
     // 配置
     realSettings:{
@@ -1105,9 +1108,12 @@ export default {
               remain: Number(pas.remain) || 0,
               round: Number(pas.round) || 0,
               timeout: Number(pas.timeout) || 0,
+              count: Number(pas.count) || 2,
               reason: pas.reason || '',
               nr: pas.nr || null,
-              lte: pas.lte || null
+              lte: pas.lte || null,
+              cells: Array.isArray(pas.cells) ? pas.cells : [],
+              rounds: Array.isArray(pas.rounds) ? pas.rounds : []
             }
           }
         }).catch(err => {
@@ -1653,6 +1659,7 @@ export default {
         // 自动优选小区配置: pciAutoSelect=1 表示启用自动优选小区
         if (data.pciAutoSelect !== undefined) settings.pciAutoSelect = data.pciAutoSelect
         if (data.pciAutoSelectTimeout !== undefined) settings.pciAutoSelectTimeout = data.pciAutoSelectTimeout
+        if (data.pciAutoSelectCount !== undefined) settings.pciAutoSelectCount = data.pciAutoSelectCount
         if (data.pciAutoSelectExclude !== undefined) settings.pciAutoSelectExclude = data.pciAutoSelectExclude
         // 网络探测地址: detectionHosts 为已启用地址(tracker-sim 探测用), detectionHostsDisabled 为未启用地址
         if (data.detectionHosts !== undefined) settings.detectionHosts = data.detectionHosts
@@ -1737,19 +1744,31 @@ export default {
       return 1
     },
     // SIM 配置保存成功: 立即刷新实时状态与模组锁状态;
-    // 保存可能触发重新拨号及 tracker-sim 重启, 延迟再补刷几次确保状态及时更新
+    // 保存可能触发重新拨号及 tracker-sim 重启, 2 秒一次持续补刷 30 秒, 确保状态文件更新后尽快显示
     handleSimConfigSaved() {
       const index = this.selectedWanIndex
       if (index === null || index === undefined)
         return
+      if (this._simSavedRefreshTimer) {
+        clearInterval(this._simSavedRefreshTimer)
+        this._simSavedRefreshTimer = null
+      }
       const refresh = () => {
         if (this.currentView !== 'sim-config' || this.selectedWanIndex !== index)
-          return
+          return false
         this.getModuleSettings(index)
         this.getSimOverview(index)
+        return true
       }
       refresh()
-      ;[3000, 8000, 15000].forEach(delay => setTimeout(refresh, delay))
+      let ticks = 0
+      this._simSavedRefreshTimer = setInterval(() => {
+        ticks++
+        if (!refresh() || ticks >= 15) {
+          clearInterval(this._simSavedRefreshTimer)
+          this._simSavedRefreshTimer = null
+        }
+      }, 2000)
     },
     // 切换到WAN配置页面
     editSubWan(wan, index) {
@@ -1792,6 +1811,10 @@ export default {
   },
   beforeUnmount() {
     this.stopWanPortStatePolling()
+    if (this._simSavedRefreshTimer) {
+      clearInterval(this._simSavedRefreshTimer)
+      this._simSavedRefreshTimer = null
+    }
   }
 }
 </script>

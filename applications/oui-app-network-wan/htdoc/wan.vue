@@ -48,7 +48,7 @@
           </el-form>
 
           <div class="oui-actionbar">
-            <el-button @click="goBack" native-type="button">
+            <el-button type="warning" @click="goBack" native-type="button">
               {{ $t('Back') }}
             </el-button>
             <el-button @click="saveConfig" type="primary">

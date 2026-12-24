@@ -196,7 +196,7 @@
                       <div class="table-row">
                         <div class="table-cell">{{ monsc.cell.arfcn }}</div>
                         <div class="table-cell">{{ getCellBand(monsc.cell.type, monsc.cell.arfcn) }}</div>
-                        <div class="table-cell" v-if="monsc.cell.type === 'nr'">{{ monsc.cell.scs }}</div>
+                        <div class="table-cell" v-if="monsc.cell.type === 'nr'">{{ formatScsKhz(monsc.cell.scs) }}</div>
                         <div class="table-cell">{{ monsc.cell.cell_id }}</div>
                         <div class="table-cell">{{ monsc.cell.pci }}<span class="cell-sub">({{ parseInt(monsc.cell.pci, 16) || '-' }})</span></div>
                         <div class="table-cell">{{ monsc.cell.tac }}</div>
@@ -212,16 +212,31 @@
             </section>
           </div>
 
-          <div class="status-card-grid">
+          <div ref="statusLockGrid" class="status-card-grid">
             <section v-for="lock in lockStatusSections" :key="lock.key" class="oui-section">
               <div class="oui-section-header">
                 <span class="oui-section-title">{{ $t(lock.title) }}</span>
               </div>
               <div class="oui-section-body">
-                <div class="status-info">
-                  <div v-for="item in lock.items" :key="item.label" class="status-item">
-                    <span class="status-label">{{ item.label }}:</span>
-                    <span class="status-value">{{ item.value }}</span>
+                <div class="lock-status-summary">
+                  <span class="status-label">锁状态:</span>
+                  <span class="status-value">{{ lock.statusText }}</span>
+                </div>
+                <div v-if="!lock.unlocked" class="lock-table-scroll">
+                  <div class="lock-table" :class="{ 'is-lte': !lock.isNr }">
+                    <div class="lock-table-row lock-table-head">
+                      <div class="lock-table-cell"><div class="cell-zh">频段</div><div class="cell-en">Band</div></div>
+                      <div class="lock-table-cell"><div class="cell-zh">频点</div><div class="cell-en">ARFCN</div></div>
+                      <div class="lock-table-cell" v-if="lock.isNr"><div class="cell-zh">SCS</div><div class="cell-en">kHz</div></div>
+                      <div class="lock-table-cell"><div class="cell-zh">物理小区</div><div class="cell-en">PCI</div></div>
+                    </div>
+                    <div v-if="!lock.rows.length" class="lock-table-empty">暂无锁定参数</div>
+                    <div v-for="(row, rowIdx) in lock.rows" :key="rowIdx" class="lock-table-row">
+                      <div class="lock-table-cell">{{ row.band }}</div>
+                      <div class="lock-table-cell">{{ row.arfcn }}</div>
+                      <div class="lock-table-cell" v-if="lock.isNr">{{ row.scs }}</div>
+                      <div class="lock-table-cell">{{ row.pci }}</div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -233,6 +248,7 @@
 
           <!-- AT日志终端: 置于实时状态页右下角, 双击可放大查看 -->
           <section
+            ref="atLogCard"
             class="oui-section at-log-card"
             :class="{ 'is-expanded': atLogExpanded }"
             @dblclick="toggleAtLogExpand"
@@ -255,7 +271,6 @@
                 </template>
               </div>
             </div>
-            <div v-if="!atLogExpanded" class="at-log-hint">双击放大</div>
             <div class="at-log-actions" @dblclick.stop>
               <el-button v-if="atLogExpanded" size="small" @click.stop="closeAtLogExpand">关闭</el-button>
               <el-button size="small" :type="atLogErrorOnly ? 'danger' : 'default'" @click.stop="atLogErrorOnly = !atLogErrorOnly">
@@ -265,7 +280,7 @@
           </section>
 
           <div class="oui-actionbar status-tab-actions">
-            <el-button text @click="goBack">{{ $t('Back') }}</el-button>
+            <el-button type="warning" @click="goBack">{{ $t('Back') }}</el-button>
           </div>
         </div>
       </el-tab-pane>
@@ -277,6 +292,7 @@
             <span class="oui-section-title">基本设置</span>
           </div>
           <div class="oui-section-body">
+            <div class="basic-settings-grid">
             <el-form :model="settings" label-width="120px" class="config-form basic-form" label-align="left" label-position="left">
               <el-form-item :label="$t('Enable')">
                 <el-switch
@@ -318,37 +334,40 @@
               <el-form-item label="APN">
                 <el-input v-model="settings.apn" placeholder="请输入 APN"/>
               </el-form-item>
-              <el-form-item label="网络探测" class="sim-detection-form-item">
-                <div class="sim-detection-section">
-                  <div class="sim-detection-tip">勾选启用,任一地址可通即视为可上网</div>
-                  <div class="sim-detection-list">
-                    <div v-if="settings.detection_hosts.length === 0" class="sim-detection-empty">暂无探测地址，请在下方添加</div>
-                    <div v-for="(entry, idx) in settings.detection_hosts" :key="entry.host" class="sim-detection-item">
-                      <el-checkbox v-model="entry.enabled" class="sim-detection-check">
-                        <span class="sim-detection-host">{{ entry.host }}</span>
-                      </el-checkbox>
-                      <el-button circle size="small" plain type="danger" aria-label="删除" title="删除该地址" @click="removeDetectionHost(idx)">
-                        <el-icon><Minus /></el-icon>
-                      </el-button>
-                    </div>
-                  </div>
-                  <div class="sim-detection-add">
-                    <el-input
-                      v-model="detectionNewHost"
-                      size="small"
-                      placeholder="输入 IPv4 地址，如 223.5.5.5"
-                      class="sim-detection-add-input"
-                      @keyup.enter="addDetectionHost"
-                    />
-                    <el-button size="small" type="primary" plain @click="addDetectionHost">添加</el-button>
-                  </div>
-                </div>
-              </el-form-item>
             </el-form>
 
+            <div class="basic-detection-panel">
+              <div class="basic-detection-title">网络探测</div>
+              <div class="sim-detection-section">
+                <div class="sim-detection-tip">勾选启用,任一地址可通即视为可上网</div>
+                <div class="sim-detection-list">
+                  <div v-if="settings.detection_hosts.length === 0" class="sim-detection-empty">暂无探测地址，请在下方添加</div>
+                  <div v-for="(entry, idx) in settings.detection_hosts" :key="entry.host" class="sim-detection-item">
+                    <el-checkbox v-model="entry.enabled" class="sim-detection-check">
+                      <span class="sim-detection-host">{{ entry.host }}</span>
+                    </el-checkbox>
+                    <el-button circle size="small" plain type="danger" aria-label="删除" title="删除该地址" @click="removeDetectionHost(idx)">
+                      <el-icon><Minus /></el-icon>
+                    </el-button>
+                  </div>
+                </div>
+                <div class="sim-detection-add">
+                  <el-input
+                    v-model="detectionNewHost"
+                    size="small"
+                    placeholder="输入 IPv4 地址，如 223.5.5.5"
+                    class="sim-detection-add-input"
+                    @keyup.enter="addDetectionHost"
+                  />
+                  <el-button size="small" type="primary" plain @click="addDetectionHost">添加</el-button>
+                </div>
+              </div>
+            </div>
+            </div>
+
             <div class="oui-actionbar">
-              <el-button text @click="goBack">{{ $t('Back') }}</el-button>
-              <el-button @click="resetConfig" class="btn-disabled-warning">{{ $t('Reset to Default') }}</el-button>
+              <el-button type="warning" @click="goBack">{{ $t('Back') }}</el-button>
+              <el-button type="danger" @click="resetConfig">{{ $t('Reset to Default') }}</el-button>
               <el-button type="primary" @click="saveConfig">{{ $t('Save Configuration') }}</el-button>
             </div>
           </div>
@@ -364,7 +383,7 @@
               <span class="oui-section-title">频段锁定设置</span>
             </div>
             <div class="oui-section-body">
-              <div class="band-lock-form">
+              <div class="band-lock-form" :class="{ 'is-disabled': bandSettingsDisabled }">
                 <!-- 锁 NR 频段: 频段列表首项为「解锁」 -->
                 <div class="band-lock-row">
                   <span class="band-lock-title">锁 NR 频段</span>
@@ -372,6 +391,7 @@
                     <el-radio-group
                       v-model="settings.nrBand"
                       class="band-seg-group"
+                      :disabled="bandSettingsDisabled"
                       @change="selectNRBandOption"
                     >
                       <el-radio-button
@@ -392,6 +412,7 @@
                     <el-radio-group
                       v-model="settings.lteBand"
                       class="band-seg-group"
+                      :disabled="bandSettingsDisabled"
                       @change="selectLTEBandOption"
                     >
                       <el-radio-button
@@ -407,9 +428,9 @@
               </div>
 
               <div class="oui-actionbar">
-                <el-button text @click="goBack">{{ $t('Back') }}</el-button>
-                <el-button @click="resetConfig" class="btn-disabled-warning">{{ $t('Reset to Default') }}</el-button>
-                <el-button type="primary" @click="saveConfig">{{ $t('Save Configuration') }}</el-button>
+                <el-button type="warning" @click="goBack">{{ $t('Back') }}</el-button>
+                <el-button type="danger" :disabled="bandSettingsDisabled" @click="resetConfig">{{ $t('Reset to Default') }}</el-button>
+                <el-button type="primary" :disabled="bandSettingsDisabled" @click="saveConfig">{{ $t('Save Configuration') }}</el-button>
               </div>
             </div>
           </section>
@@ -421,10 +442,25 @@
                 <span class="oui-section-title">{{ $t(lock.title) }}</span>
               </div>
               <div class="oui-section-body">
-                <div class="status-info">
-                  <div v-for="item in lock.items" :key="item.label" class="status-item">
-                    <span class="status-label">{{ item.label }}:</span>
-                    <span class="status-value">{{ item.value }}</span>
+                <div class="lock-status-summary">
+                  <span class="status-label">锁状态:</span>
+                  <span class="status-value">{{ lock.statusText }}</span>
+                </div>
+                <div v-if="!lock.unlocked" class="lock-table-scroll">
+                  <div class="lock-table" :class="{ 'is-lte': !lock.isNr }">
+                    <div class="lock-table-row lock-table-head">
+                      <div class="lock-table-cell"><div class="cell-zh">频段</div><div class="cell-en">Band</div></div>
+                      <div class="lock-table-cell"><div class="cell-zh">频点</div><div class="cell-en">ARFCN</div></div>
+                      <div class="lock-table-cell" v-if="lock.isNr"><div class="cell-zh">SCS</div><div class="cell-en">kHz</div></div>
+                      <div class="lock-table-cell"><div class="cell-zh">物理小区</div><div class="cell-en">PCI</div></div>
+                    </div>
+                    <div v-if="!lock.rows.length" class="lock-table-empty">暂无锁定参数</div>
+                    <div v-for="(row, rowIdx) in lock.rows" :key="rowIdx" class="lock-table-row">
+                      <div class="lock-table-cell">{{ row.band }}</div>
+                      <div class="lock-table-cell">{{ row.arfcn }}</div>
+                      <div class="lock-table-cell" v-if="lock.isNr">{{ row.scs }}</div>
+                      <div class="lock-table-cell">{{ row.pci }}</div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -435,8 +471,8 @@
 
       <!-- Tab 4: PCI小区设置(优选PCI小区 / 手动锁PCI小区) -->
       <el-tab-pane label="PCI小区设置" name="pcilock" lazy>
-        <div class="pci-tab-grid">
-          <section class="oui-section">
+        <div class="pci-tab-grid pci-settings-grid" :class="{ 'is-prefer': settings.pci_mode === 'prefer' }">
+          <section ref="pciConfigCard" class="oui-section pci-config-card">
             <div class="oui-section-header">
               <span class="oui-section-title">PCI小区设置</span>
             </div>
@@ -584,10 +620,10 @@
                       <el-radio value="stability">按驻留稳定性</el-radio>
                     </el-radio-group>
                   </el-form-item>
-                  <el-form-item label="超时时间" class="sim-lock-form-item">
+                  <el-form-item label="探测时长" class="sim-lock-form-item">
                     <div class="sim-prefer-row">
                       <el-tooltip
-                        content="探测时长(秒), 超时后按最优小区锁定"
+                        content="探测时长(秒), 探测结束后按优选结果锁定小区"
                         effect="light"
                         popper-class="sim-prefer-tip-popper"
                         placement="top"
@@ -603,6 +639,27 @@
                         />
                       </el-tooltip>
                       <span class="sim-prefer-hint">秒</span>
+                    </div>
+                  </el-form-item>
+                  <el-form-item label="小区数量" class="sim-lock-form-item">
+                    <div class="sim-prefer-row">
+                      <el-tooltip
+                        content="探测结束后按稳定性和信号强度优选锁定的小区数量(1-5)"
+                        effect="light"
+                        popper-class="sim-prefer-tip-popper"
+                        placement="top"
+                      >
+                        <el-input-number
+                          v-model="settings.pci_prefer.count"
+                          :min="1"
+                          :max="5"
+                          :step="1"
+                          size="small"
+                          controls-position="right"
+                          class="sim-prefer-input"
+                        />
+                      </el-tooltip>
+                      <span class="sim-prefer-hint">个</span>
                     </div>
                   </el-form-item>
                   <el-form-item label="排除小区" class="sim-lock-form-item">
@@ -660,143 +717,207 @@
               </el-form>
 
               <div class="oui-actionbar">
-                <el-button text @click="goBack">{{ $t('Back') }}</el-button>
-                <el-button @click="resetConfig" class="btn-disabled-warning">{{ $t('Reset to Default') }}</el-button>
+                <el-button type="warning" @click="goBack">{{ $t('Back') }}</el-button>
+                <el-button type="danger" @click="resetConfig">{{ $t('Reset to Default') }}</el-button>
                 <el-button type="primary" @click="saveConfig">{{ $t('Save Configuration') }}</el-button>
               </div>
             </div>
           </section>
 
           <div class="pci-side-col">
-            <section v-if="settings.pci_mode === 'prefer'" class="oui-section">
-              <div class="oui-section-header">
-                <span class="oui-section-title">优选小区状态</span>
-              </div>
+            <section v-if="settings.pci_mode === 'prefer'" ref="pciStatusCard" class="oui-section pci-status-card">
               <div class="oui-section-body">
-                <div class="status-info">
-                  <div class="status-item">
-                    <span class="pci-prefer-status-group">
-                      <span class="status-label">优选状态</span>
-                      <span class="status-badge" :class="preferRunning ? 'status-badge-running' : (pciAutoSelect.enabled ? 'status-badge-done' : 'status-badge-disabled')">
-                        {{ preferStatusText }}
-                        <span v-if="preferRunning">剩余 {{ preferRemainSeconds }} 秒</span>
-                      </span>
-                    </span>
-                  </div>
+                <fieldset class="neighbor-box pci-prefer-status-box">
+                  <legend class="neighbor-box-title">优选小区状态</legend>
+                <div v-if="preferSelectedCells.length" class="pci-prefer-final">
                   <div class="pci-prefer-subtitle">
-                    <span>探测结果</span>
-                    <span v-if="!preferRunning && preferDecisionText" class="pci-prefer-reason">{{ preferDecisionText }}</span>
+                    <span>最终选定小区</span>
+                    <span v-if="preferDecisionText" class="pci-prefer-reason">{{ preferDecisionText }}</span>
                   </div>
-                </div>
-              </div>
-            </section>
-
-            <section class="oui-section">
-              <div class="oui-section-header">
-                <span class="oui-section-title">当前驻留小区信息{{ isNoService ? '-无服务' : monsc.cell.type === 'nr' ? '-NR(5G)' : monsc.cell.type === 'lte' ? '-LTE' : '' }}</span>
-              </div>
-              <div class="oui-section-body">
-                <div
-                  class="status-table"
-                  v-loading="preferRunning"
-                  :element-loading-text="'探测中(第' + preferRound + '轮)...'"
-                >
-                  <div class="no-data" v-if="isNoService">
-                    无服务
-                  </div>
-                  <div class="no-data" v-else-if="!monsc.cell.arfcn">
-                    {{ $t('暂无数据') }}
-                  </div>
-                  <div class="table-scroll" v-if="monsc.cell.arfcn">
-                    <div class="sim-cell-table">
-                      <div class="table-row header-row">
-                        <div class="table-cell"><div class="cell-zh">频点</div><div class="cell-en">ARFCN</div></div>
-                        <div class="table-cell"><div class="cell-zh">频段</div><div class="cell-en">Band</div></div>
-                        <div class="table-cell" v-if="monsc.cell.type === 'nr'"><div class="cell-zh">子载波间隔</div><div class="cell-en">SCS</div></div>
-                        <div class="table-cell"><div class="cell-zh">小区标识</div><div class="cell-en">Cell_ID</div></div>
-                        <div class="table-cell"><div class="cell-zh">物理小区ID</div><div class="cell-en">PCI</div></div>
-                        <div class="table-cell"><div class="cell-zh">跟踪区码</div><div class="cell-en">TAC</div></div>
-                        <div class="table-cell"><div class="cell-zh">信号强度</div><div class="cell-en">RSRP/dBm</div></div>
-                        <div class="table-cell"><div class="cell-zh">信号质量</div><div class="cell-en">RSRQ/dB</div></div>
-                        <div class="table-cell" v-if="monsc.cell.type === 'nr'"><div class="cell-zh">信噪比</div><div class="cell-en">SINR/dBm</div></div>
-                        <div class="table-cell" v-if="monsc.cell.type === 'lte'"><div class="cell-zh">接收信号强度</div><div class="cell-en">RSSI/dBm</div></div>
+                  <div
+                    class="pci-prefer-results pci-prefer-final-table is-clickable"
+                    title="点击展开查看完整列表"
+                    @click="openPreferDialog('final')"
+                  >
+                    <div class="pci-prefer-results-scroll pci-prefer-final-scroll">
+                      <div class="pci-prefer-results-head pci-prefer-final-head">
+                        <div class="pr-col"><div class="cell-zh">序号</div><div class="cell-en">No.</div></div>
+                        <div class="pr-col"><div class="cell-zh">制式</div><div class="cell-en">RAT</div></div>
+                        <div class="pr-col"><div class="cell-zh">频段</div><div class="cell-en">Band</div></div>
+                        <div class="pr-col"><div class="cell-zh">频点</div><div class="cell-en">ARFCN</div></div>
+                        <div class="pr-col"><div class="cell-zh">物理小区</div><div class="cell-en">PCI</div></div>
+                        <div class="pr-col"><div class="cell-zh">稳定性</div><div class="cell-en">Stability</div></div>
+                        <div class="pr-col"><div class="cell-zh">信号强度</div><div class="cell-en">RSRP/dBm</div></div>
                       </div>
-                      <div class="table-row">
-                        <div class="table-cell">{{ monsc.cell.arfcn }}</div>
-                        <div class="table-cell">{{ getCellBand(monsc.cell.type, monsc.cell.arfcn) }}</div>
-                        <div class="table-cell" v-if="monsc.cell.type === 'nr'">{{ monsc.cell.scs }}</div>
-                        <div class="table-cell">{{ monsc.cell.cell_id }}</div>
-                        <div class="table-cell">{{ monsc.cell.pci }}<span class="cell-sub">({{ parseInt(monsc.cell.pci, 16) || '-' }})</span></div>
-                        <div class="table-cell">{{ monsc.cell.tac }}</div>
-                        <div class="table-cell"><span class="signal-badge" :class="getSignalColor(monsc.cell.rsrp, 'rsrp')">{{ monsc.cell.rsrp || '-' }}</span></div>
-                        <div class="table-cell"><span class="signal-badge" :class="getSignalColor(monsc.cell.rsrq, 'rsrq')">{{ monsc.cell.rsrq || '-' }}</span></div>
-                        <div class="table-cell" v-if="monsc.cell.type === 'nr'"><span class="signal-badge" :class="getSignalColor(monsc.cell.sinr, 'sinr')">{{ monsc.cell.sinr || '-' }}</span></div>
-                        <div class="table-cell" v-if="monsc.cell.type === 'lte'"><span class="signal-badge" :class="getSignalColor(monsc.cell.rssi, 'rssi')">{{ monsc.cell.rssi || '-' }}</span></div>
+                      <div class="pci-prefer-results-body">
+                        <div v-for="(cell, index) in preferSelectedCells" :key="index" class="pci-prefer-result-row pci-prefer-final-row">
+                          <span class="pr-col">{{ index + 1 }}</span>
+                          <span class="pr-col">{{ cell.rat }}</span>
+                          <span class="pr-col">{{ cell.band }}</span>
+                          <span class="pr-col">{{ cell.arfcn }}</span>
+                          <span class="pr-col">{{ cell.pci }}</span>
+                          <span class="pr-col">{{ cell.stability }}</span>
+                          <span class="pr-col">
+                            <span class="signal-badge" :class="getSignalColor(cell.rsrp, 'rsrp')">{{ cell.rsrp }}</span>
+                          </span>
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
+                <div
+                  class="pci-prefer-subtitle pci-prefer-probe-header"
+                  :class="{ 'is-loading': preferRunning }"
+                  v-loading="preferRunning"
+                  :element-loading-text="'探测中(第' + preferRound + '轮)...'"
+                >
+                  <span>探测过程</span>
+                  <span v-if="!preferSelectedCells.length && !preferRunning && preferDecisionText" class="pci-prefer-reason">{{ preferDecisionText }}</span>
+                </div>
+                <div
+                  v-if="preferRoundResults.length"
+                  class="pci-prefer-results pci-prefer-round-table is-clickable"
+                  title="点击展开查看完整列表"
+                  @click="openPreferDialog('round')"
+                >
+                  <div class="pci-prefer-results-scroll">
+                    <div class="pci-prefer-results-head">
+                      <div class="pr-col"><div class="cell-zh">轮次</div><div class="cell-en">Round</div></div>
+                      <div class="pr-col"><div class="cell-zh">制式</div><div class="cell-en">RAT</div></div>
+                      <div class="pr-col"><div class="cell-zh">频段</div><div class="cell-en">Band</div></div>
+                      <div class="pr-col"><div class="cell-zh">频点</div><div class="cell-en">ARFCN</div></div>
+                      <div class="pr-col"><div class="cell-zh">物理小区</div><div class="cell-en">PCI</div></div>
+                      <div class="pr-col"><div class="cell-zh">信号强度</div><div class="cell-en">RSRP/dBm</div></div>
+                    </div>
+                    <div class="pci-prefer-results-body">
+                      <template v-for="item in preferRoundResults" :key="item.round">
+                        <div
+                          v-if="!item.cells.length"
+                          class="pci-prefer-result-row pci-prefer-round-row"
+                          :style="item.toneStyle"
+                        >
+                          <span class="pr-col">第{{ item.round }}轮</span>
+                          <span class="pr-col pci-prefer-empty-text">未探测到可用小区</span>
+                        </div>
+                        <div
+                          v-for="(cell, cellIdx) in item.cells"
+                          :key="item.round + '-' + cellIdx"
+                          class="pci-prefer-result-row pci-prefer-round-row"
+                          :style="item.toneStyle"
+                        >
+                          <span class="pr-col">第{{ item.round }}轮</span>
+                          <span class="pr-col">{{ cell.rat }}</span>
+                          <span class="pr-col">{{ cell.band }}</span>
+                          <span class="pr-col">{{ cell.arfcn }}</span>
+                          <span class="pr-col">{{ cell.pci }}</span>
+                          <span class="pr-col">
+                            <span class="signal-badge" :class="getSignalColor(cell.rsrp, 'rsrp')">{{ cell.rsrp }}</span>
+                          </span>
+                        </div>
+                      </template>
+                    </div>
+                  </div>
+                </div>
+                </fieldset>
               </div>
             </section>
 
-            <section class="oui-section">
-              <div class="oui-section-header">
-                <span class="oui-section-title">{{ $t('相邻小区信息') }}</span>
+            <section class="oui-section pci-resident-card">
+              <div class="oui-section-body">
+                <fieldset class="neighbor-box">
+                  <legend class="neighbor-box-title">当前驻留小区信息{{ isNoService ? '-无服务' : monsc.cell.type === 'nr' ? '-NR(5G)' : monsc.cell.type === 'lte' ? '-LTE' : '' }}</legend>
+                  <div class="status-table">
+                    <div class="no-data" v-if="isNoService">
+                      无服务
+                    </div>
+                    <div class="no-data" v-else-if="!monsc.cell.arfcn">
+                      {{ $t('暂无数据') }}
+                    </div>
+                    <div
+                      class="table-scroll resident-cell-scroll"
+                      v-if="monsc.cell.arfcn"
+                      title="点击展开查看完整列表"
+                      @click="openPreferDialog('resident')"
+                    >
+                      <div class="sim-cell-table">
+                        <div class="table-row header-row">
+                          <div class="table-cell"><div class="cell-zh">频点</div><div class="cell-en">ARFCN</div></div>
+                          <div class="table-cell"><div class="cell-zh">频段</div><div class="cell-en">Band</div></div>
+                          <div class="table-cell" v-if="monsc.cell.type === 'nr'"><div class="cell-zh">子载波间隔</div><div class="cell-en">SCS</div></div>
+                          <div class="table-cell"><div class="cell-zh">小区标识</div><div class="cell-en">Cell_ID</div></div>
+                          <div class="table-cell"><div class="cell-zh">物理小区ID</div><div class="cell-en">PCI(十六进制)</div></div>
+                          <div class="table-cell"><div class="cell-zh">物理小区ID</div><div class="cell-en">PCI(十进制)</div></div>
+                          <div class="table-cell"><div class="cell-zh">跟踪区码</div><div class="cell-en">TAC</div></div>
+                          <div class="table-cell"><div class="cell-zh">信号强度</div><div class="cell-en">RSRP/dBm</div></div>
+                          <div class="table-cell"><div class="cell-zh">信号质量</div><div class="cell-en">RSRQ/dB</div></div>
+                          <div class="table-cell" v-if="monsc.cell.type === 'nr'"><div class="cell-zh">信噪比</div><div class="cell-en">SINR/dBm</div></div>
+                          <div class="table-cell" v-if="monsc.cell.type === 'lte'"><div class="cell-zh">接收信号强度</div><div class="cell-en">RSSI/dBm</div></div>
+                        </div>
+                        <div class="table-row">
+                          <div class="table-cell">{{ monsc.cell.arfcn }}</div>
+                          <div class="table-cell">{{ getCellBand(monsc.cell.type, monsc.cell.arfcn) }}</div>
+                          <div class="table-cell" v-if="monsc.cell.type === 'nr'">{{ formatScsKhz(monsc.cell.scs) }}</div>
+                          <div class="table-cell">{{ monsc.cell.cell_id }}</div>
+                          <div class="table-cell">{{ monsc.cell.pci }}</div>
+                          <div class="table-cell">{{ pciDecText(monsc.cell.pci) }}</div>
+                          <div class="table-cell">{{ monsc.cell.tac }}</div>
+                          <div class="table-cell"><span class="signal-badge" :class="getSignalColor(monsc.cell.rsrp, 'rsrp')">{{ monsc.cell.rsrp || '-' }}</span></div>
+                          <div class="table-cell"><span class="signal-badge" :class="getSignalColor(monsc.cell.rsrq, 'rsrq')">{{ monsc.cell.rsrq || '-' }}</span></div>
+                          <div class="table-cell" v-if="monsc.cell.type === 'nr'"><span class="signal-badge" :class="getSignalColor(monsc.cell.sinr, 'sinr')">{{ monsc.cell.sinr || '-' }}</span></div>
+                          <div class="table-cell" v-if="monsc.cell.type === 'lte'"><span class="signal-badge" :class="getSignalColor(monsc.cell.rssi, 'rssi')">{{ monsc.cell.rssi || '-' }}</span></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </fieldset>
               </div>
+            </section>
+
+            <section class="oui-section pci-neighbor-card">
               <div class="oui-section-body">
                 <div class="status-table">
                   <div class="no-data" v-if="isNoService">
                     无服务
                   </div>
-                  <div class="no-data" v-else-if="!monnc.nr.length && !monnc.lte.length">
-                    {{ $t('暂无数据') }}
+                  <div class="no-data" v-else-if="!sortedNeighborCells.length">
+                    相邻小区暂无数据
                   </div>
-                  <div class="table-title" v-if="monnc.nr.length">NR相邻小区</div>
-                  <div class="table-scroll" v-if="monnc.nr.length">
-                    <div class="sim-cell-table">
-                      <div class="table-row header-row">
-                        <div class="table-cell">ARFCN</div>
-                        <div class="table-cell">频段</div>
-                        <div class="table-cell">PCI(十六进制)</div>
-                        <div class="table-cell">PCI(十进制)</div>
-                        <div class="table-cell">RSRP/dBm</div>
-                        <div class="table-cell">RSRQ/dB</div>
-                        <div class="table-cell">SINR/dBm</div>
-                      </div>
-                      <div class="table-row" v-for="(cell, index) in sortedNrCells" :key="'nr-' + index">
-                        <div class="table-cell">{{ cell.arfcn }}</div>
-                        <div class="table-cell">{{ getCellBand('nr', cell.arfcn) }}</div>
-                        <div class="table-cell">{{ cell.pci }}</div>
-                        <div class="table-cell">{{ parseInt(cell.pci, 16) || '-' }}</div>
-                        <div class="table-cell"><span class="signal-badge" :class="getSignalColor(cell.rsrp, 'rsrp')">{{ cell.rsrp || '-' }}</span></div>
-                        <div class="table-cell"><span class="signal-badge" :class="getSignalColor(cell.rsrq, 'rsrq')">{{ cell.rsrq || '-' }}</span></div>
-                        <div class="table-cell"><span class="signal-badge" :class="getSignalColor(cell.sinr, 'sinr')">{{ cell.sinr || '-' }}</span></div>
+                  <fieldset v-if="sortedNeighborCells.length" class="neighbor-box">
+                    <legend class="neighbor-box-title">相邻小区</legend>
+                    <div
+                      class="pci-prefer-results pci-neighbor-table is-clickable"
+                      title="点击展开查看完整列表"
+                      @click="openPreferDialog('neighbor')"
+                    >
+                      <div class="pci-prefer-results-scroll pci-neighbor-scroll">
+                        <div class="pci-prefer-results-head pci-neighbor-head">
+                          <div class="pr-col"><div class="cell-zh">制式</div><div class="cell-en">RAT</div></div>
+                          <div class="pr-col"><div class="cell-zh">频段</div><div class="cell-en">Band</div></div>
+                          <div class="pr-col"><div class="cell-zh">频点</div><div class="cell-en">ARFCN</div></div>
+                          <div class="pr-col"><div class="cell-zh">PCI</div><div class="cell-en">十六进制</div></div>
+                          <div class="pr-col"><div class="cell-zh">PCI</div><div class="cell-en">十进制</div></div>
+                          <div class="pr-col"><div class="cell-zh">信号强度</div><div class="cell-en">RSRP/dBm</div></div>
+                          <div class="pr-col"><div class="cell-zh">信号质量</div><div class="cell-en">RSRQ/dB</div></div>
+                          <div class="pr-col"><div class="cell-zh">信噪比</div><div class="cell-en">SINR/dBm</div></div>
+                        </div>
+                        <div class="pci-prefer-results-body">
+                          <div v-for="(cell, index) in sortedNeighborCells" :key="index" class="pci-prefer-result-row pci-neighbor-row">
+                            <span class="pr-col">{{ cell.rat }}</span>
+                            <span class="pr-col">{{ cell.band }}</span>
+                            <span class="pr-col">{{ cell.arfcn }}</span>
+                            <span class="pr-col">{{ cell.pciHex }}</span>
+                            <span class="pr-col">{{ cell.pciDec }}</span>
+                            <span class="pr-col"><span class="signal-badge" :class="getSignalColor(cell.rsrp, 'rsrp')">{{ cell.rsrp || '-' }}</span></span>
+                            <span class="pr-col"><span class="signal-badge" :class="getSignalColor(cell.rsrq, 'rsrq')">{{ cell.rsrq || '-' }}</span></span>
+                            <span class="pr-col">
+                              <span v-if="cell.rat === 'NR'" class="signal-badge" :class="getSignalColor(cell.sinr, 'sinr')">{{ cell.sinr || '-' }}</span>
+                              <span v-else>-</span>
+                            </span>
+                          </div>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div class="table-title" v-if="monnc.lte.length">LTE相邻小区</div>
-                  <div class="table-scroll" v-if="monnc.lte.length">
-                    <div class="sim-cell-table">
-                      <div class="table-row header-row">
-                        <div class="table-cell">ARFCN</div>
-                        <div class="table-cell">频段</div>
-                        <div class="table-cell">PCI(十六进制)</div>
-                        <div class="table-cell">PCI(十进制)</div>
-                        <div class="table-cell">RSRP</div>
-                        <div class="table-cell">RSRQ</div>
-                        <div class="table-cell">RXLEV</div>
-                      </div>
-                      <div class="table-row" v-for="(cell, index) in sortedLteCells" :key="'lte-' + index">
-                        <div class="table-cell">{{ cell.arfcn }}</div>
-                        <div class="table-cell">{{ getCellBand('lte', cell.arfcn) }}</div>
-                        <div class="table-cell">{{ cell.pci }}</div>
-                        <div class="table-cell">{{ parseInt(cell.pci, 16) || '-' }}</div>
-                        <div class="table-cell"><span class="signal-badge" :class="getSignalColor(cell.rsrp, 'rsrp')">{{ cell.rsrp || '-' }}</span></div>
-                        <div class="table-cell"><span class="signal-badge" :class="getSignalColor(cell.rsrq, 'rsrq')">{{ cell.rsrq || '-' }}</span></div>
-                        <div class="table-cell"><span class="signal-badge" :class="getSignalColor(cell.rxlev, 'rssi')">{{ cell.rxlev || '-' }}</span></div>
-                      </div>
-                    </div>
-                  </div>
+                  </fieldset>
                 </div>
               </div>
             </section>
@@ -804,6 +925,148 @@
         </div>
       </el-tab-pane>
     </el-tabs>
+
+    <el-dialog
+      v-model="preferDialogVisible"
+      :title="preferDialogType === 'round' ? '探测过程' : (preferDialogType === 'neighbor' ? '相邻小区' : (preferDialogType === 'resident' ? '当前驻留小区信息' : '最终选定小区'))"
+      width="min(960px, 94vw)"
+      top="8vh"
+      append-to-body
+      destroy-on-close
+    >
+      <div v-if="preferDialogType === 'final' && preferSelectedCells.length" class="pci-prefer-dialog-body">
+        <div class="pci-prefer-results pci-prefer-final-table">
+          <div class="pci-prefer-results-scroll">
+            <div class="pci-prefer-results-head pci-prefer-final-head">
+              <div class="pr-col"><div class="cell-zh">序号</div><div class="cell-en">No.</div></div>
+              <div class="pr-col"><div class="cell-zh">制式</div><div class="cell-en">RAT</div></div>
+              <div class="pr-col"><div class="cell-zh">频段</div><div class="cell-en">Band</div></div>
+              <div class="pr-col"><div class="cell-zh">频点</div><div class="cell-en">ARFCN</div></div>
+              <div class="pr-col"><div class="cell-zh">物理小区</div><div class="cell-en">PCI</div></div>
+              <div class="pr-col"><div class="cell-zh">稳定性</div><div class="cell-en">Stability</div></div>
+              <div class="pr-col"><div class="cell-zh">信号强度</div><div class="cell-en">RSRP/dBm</div></div>
+            </div>
+            <div class="pci-prefer-results-body">
+              <div v-for="(cell, index) in preferSelectedCells" :key="index" class="pci-prefer-result-row pci-prefer-final-row">
+                <span class="pr-col">{{ index + 1 }}</span>
+                <span class="pr-col">{{ cell.rat }}</span>
+                <span class="pr-col">{{ cell.band }}</span>
+                <span class="pr-col">{{ cell.arfcn }}</span>
+                <span class="pr-col">{{ cell.pci }}</span>
+                <span class="pr-col">{{ cell.stability }}</span>
+                <span class="pr-col">
+                  <span class="signal-badge" :class="getSignalColor(cell.rsrp, 'rsrp')">{{ cell.rsrp }}</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div v-else-if="preferDialogType === 'round' && preferRoundResults.length" class="pci-prefer-dialog-body">
+        <div class="pci-prefer-results pci-prefer-round-table">
+          <div class="pci-prefer-results-scroll">
+            <div class="pci-prefer-results-head">
+              <div class="pr-col"><div class="cell-zh">轮次</div><div class="cell-en">Round</div></div>
+              <div class="pr-col"><div class="cell-zh">制式</div><div class="cell-en">RAT</div></div>
+              <div class="pr-col"><div class="cell-zh">频段</div><div class="cell-en">Band</div></div>
+              <div class="pr-col"><div class="cell-zh">频点</div><div class="cell-en">ARFCN</div></div>
+              <div class="pr-col"><div class="cell-zh">物理小区</div><div class="cell-en">PCI</div></div>
+              <div class="pr-col"><div class="cell-zh">信号强度</div><div class="cell-en">RSRP/dBm</div></div>
+            </div>
+            <div class="pci-prefer-results-body">
+              <template v-for="item in preferRoundResults" :key="item.round">
+                <div
+                  v-if="!item.cells.length"
+                  class="pci-prefer-result-row pci-prefer-round-row"
+                  :style="item.toneStyle"
+                >
+                  <span class="pr-col">第{{ item.round }}轮</span>
+                  <span class="pr-col pci-prefer-empty-text">未探测到可用小区</span>
+                </div>
+                <div
+                  v-for="(cell, cellIdx) in item.cells"
+                  :key="item.round + '-' + cellIdx"
+                  class="pci-prefer-result-row pci-prefer-round-row"
+                  :style="item.toneStyle"
+                >
+                  <span class="pr-col">第{{ item.round }}轮</span>
+                  <span class="pr-col">{{ cell.rat }}</span>
+                  <span class="pr-col">{{ cell.band }}</span>
+                  <span class="pr-col">{{ cell.arfcn }}</span>
+                  <span class="pr-col">{{ cell.pci }}</span>
+                  <span class="pr-col">
+                    <span class="signal-badge" :class="getSignalColor(cell.rsrp, 'rsrp')">{{ cell.rsrp }}</span>
+                  </span>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div v-else-if="preferDialogType === 'neighbor' && sortedNeighborCells.length" class="pci-prefer-dialog-body">
+        <div class="pci-prefer-results pci-neighbor-table">
+          <div class="pci-prefer-results-scroll">
+            <div class="pci-prefer-results-head pci-neighbor-head">
+              <div class="pr-col"><div class="cell-zh">制式</div><div class="cell-en">RAT</div></div>
+              <div class="pr-col"><div class="cell-zh">频段</div><div class="cell-en">Band</div></div>
+              <div class="pr-col"><div class="cell-zh">频点</div><div class="cell-en">ARFCN</div></div>
+              <div class="pr-col"><div class="cell-zh">PCI</div><div class="cell-en">十六进制</div></div>
+              <div class="pr-col"><div class="cell-zh">PCI</div><div class="cell-en">十进制</div></div>
+              <div class="pr-col"><div class="cell-zh">信号强度</div><div class="cell-en">RSRP/dBm</div></div>
+              <div class="pr-col"><div class="cell-zh">信号质量</div><div class="cell-en">RSRQ/dB</div></div>
+              <div class="pr-col"><div class="cell-zh">信噪比</div><div class="cell-en">SINR/dBm</div></div>
+            </div>
+            <div class="pci-prefer-results-body">
+              <div v-for="(cell, index) in sortedNeighborCells" :key="index" class="pci-prefer-result-row pci-neighbor-row">
+                <span class="pr-col">{{ cell.rat }}</span>
+                <span class="pr-col">{{ cell.band }}</span>
+                <span class="pr-col">{{ cell.arfcn }}</span>
+                <span class="pr-col">{{ cell.pciHex }}</span>
+                <span class="pr-col">{{ cell.pciDec }}</span>
+                <span class="pr-col"><span class="signal-badge" :class="getSignalColor(cell.rsrp, 'rsrp')">{{ cell.rsrp || '-' }}</span></span>
+                <span class="pr-col"><span class="signal-badge" :class="getSignalColor(cell.rsrq, 'rsrq')">{{ cell.rsrq || '-' }}</span></span>
+                <span class="pr-col">
+                  <span v-if="cell.rat === 'NR'" class="signal-badge" :class="getSignalColor(cell.sinr, 'sinr')">{{ cell.sinr || '-' }}</span>
+                  <span v-else>-</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div v-else-if="preferDialogType === 'resident' && monsc.cell.arfcn" class="pci-prefer-dialog-body">
+        <div class="table-scroll resident-dialog-scroll">
+          <div class="sim-cell-table">
+            <div class="table-row header-row">
+              <div class="table-cell"><div class="cell-zh">频点</div><div class="cell-en">ARFCN</div></div>
+              <div class="table-cell"><div class="cell-zh">频段</div><div class="cell-en">Band</div></div>
+              <div class="table-cell" v-if="monsc.cell.type === 'nr'"><div class="cell-zh">子载波间隔</div><div class="cell-en">SCS</div></div>
+              <div class="table-cell"><div class="cell-zh">小区标识</div><div class="cell-en">Cell_ID</div></div>
+              <div class="table-cell"><div class="cell-zh">物理小区ID</div><div class="cell-en">PCI(十六进制)</div></div>
+              <div class="table-cell"><div class="cell-zh">物理小区ID</div><div class="cell-en">PCI(十进制)</div></div>
+              <div class="table-cell"><div class="cell-zh">跟踪区码</div><div class="cell-en">TAC</div></div>
+              <div class="table-cell"><div class="cell-zh">信号强度</div><div class="cell-en">RSRP/dBm</div></div>
+              <div class="table-cell"><div class="cell-zh">信号质量</div><div class="cell-en">RSRQ/dB</div></div>
+              <div class="table-cell" v-if="monsc.cell.type === 'nr'"><div class="cell-zh">信噪比</div><div class="cell-en">SINR/dBm</div></div>
+              <div class="table-cell" v-if="monsc.cell.type === 'lte'"><div class="cell-zh">接收信号强度</div><div class="cell-en">RSSI/dBm</div></div>
+            </div>
+            <div class="table-row">
+              <div class="table-cell">{{ monsc.cell.arfcn }}</div>
+              <div class="table-cell">{{ getCellBand(monsc.cell.type, monsc.cell.arfcn) }}</div>
+              <div class="table-cell" v-if="monsc.cell.type === 'nr'">{{ formatScsKhz(monsc.cell.scs) }}</div>
+              <div class="table-cell">{{ monsc.cell.cell_id }}</div>
+              <div class="table-cell">{{ monsc.cell.pci }}</div>
+              <div class="table-cell">{{ pciDecText(monsc.cell.pci) }}</div>
+              <div class="table-cell">{{ monsc.cell.tac }}</div>
+              <div class="table-cell"><span class="signal-badge" :class="getSignalColor(monsc.cell.rsrp, 'rsrp')">{{ monsc.cell.rsrp || '-' }}</span></div>
+              <div class="table-cell"><span class="signal-badge" :class="getSignalColor(monsc.cell.rsrq, 'rsrq')">{{ monsc.cell.rsrq || '-' }}</span></div>
+              <div class="table-cell" v-if="monsc.cell.type === 'nr'"><span class="signal-badge" :class="getSignalColor(monsc.cell.sinr, 'sinr')">{{ monsc.cell.sinr || '-' }}</span></div>
+              <div class="table-cell" v-if="monsc.cell.type === 'lte'"><span class="signal-badge" :class="getSignalColor(monsc.cell.rssi, 'rssi')">{{ monsc.cell.rssi || '-' }}</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -946,8 +1209,8 @@ export default {
         lte_pci: { enabled: false, reSelEnabled: true, items: [{ enabled: false, pcid: '', band: '', freq: '' }] },
         // PCI小区设置方式: prefer=优选PCI小区 / manual=手动锁PCI小区
         pci_mode: 'manual',
-        // 优选PCI小区配置: 优选策略(rsrp=按信号强度 / stability=按驻留稳定性), 超时时间(秒), 排除的小区PCI(十进制)
-        pci_prefer: { strategy: 'stability', timeout: 60, exclude_pcis: [''] },
+        // 优选PCI小区配置: 优选策略(rsrp=按信号强度 / stability=按驻留稳定性), 探测时长(秒), 优选小区数量(1-5), 排除的小区PCI(十进制)
+        pci_prefer: { strategy: 'stability', timeout: 60, count: 2, exclude_pcis: [''] },
         // 网络探测地址: 勾选启用的地址会写入 UCI detectionHosts, 未勾选的写入 detectionHostsDisabled
         detection_hosts: [],
         auth: '',
@@ -970,11 +1233,13 @@ export default {
       simTab: 'status',
       nowTick: 0,
       // 自动优选小区探测状态, 由后端 sim.getOverview 提供(剩余秒数/轮次/选优结果均由后端计算)
-      pciAutoSelect: { enabled: false, running: false, remain: 0, round: 0, timeout: 0, reason: '', nr: null, lte: null },
+      pciAutoSelect: { enabled: false, running: false, remain: 0, round: 0, timeout: 0, count: 2, reason: '', nr: null, lte: null, cells: [], rounds: [] },
       // 路由器与浏览器时钟偏移(ms), 在 routerTime 更新时校准并冻结
       clockOffset: 0,
       // 模组是否被系统识别(未安装模组 / 未上电时为 false)
       moduleExist: true,
+      preferDialogVisible: false,
+      preferDialogType: 'final',
       unsavedBaseline: '',
       unsavedReady: false
     }
@@ -994,12 +1259,24 @@ export default {
     // 放大AT日志时支持 ESC 退出
     window.addEventListener('keydown', this.handleAtLogKeydown)
   },
+  mounted() {
+    this.setupPciCardHeight()
+    this.setupAtLogHeight()
+  },
   beforeUnmount() {
     window.removeEventListener('keydown', this.handleAtLogKeydown)
     this.$timer.stop('sim-at-logs')
     if (this.atLogDrainTimer) {
       clearTimeout(this.atLogDrainTimer)
       this.atLogDrainTimer = null
+    }
+    if (this._pciCardObserver) {
+      this._pciCardObserver.disconnect()
+      this._pciCardObserver = null
+    }
+    if (this._atLogSizeObserver) {
+      this._atLogSizeObserver.disconnect()
+      this._atLogSizeObserver = null
     }
   },
   watch: {
@@ -1008,6 +1285,16 @@ export default {
       if (!SIM_TABS.includes(val))
         return
       this.$router.replace({ query: { ...this.$route.query, tab: val } }).catch(() => {})
+      this.$nextTick(() => {
+        this.setupPciCardHeight()
+        this.setupAtLogHeight()
+        // 开启自动优选小区时: 允许进入频段设置页, 但弹窗提示并禁用页面内所有设置
+        if (val === 'bandlock' && this.pciAutoSelect.enabled === true)
+          this.showBandSettingsLockedAlert()
+      })
+    },
+    'settings.pci_mode'() {
+      this.$nextTick(() => this.setupPciCardHeight())
     },
     atLogEnabled(val) {
       if (val) {
@@ -1063,9 +1350,26 @@ export default {
     isNoService() {
       return this.status && this.status.hcsq && this.status.hcsq.sysmode === 'NOSERVICE'
     },
-    sortedNrCells() {
-      const cells = this.monnc.nr || []
-      return [...cells].sort((a, b) => {
+    // 相邻小区: NR/LTE 合并为一个列表, 按 RSRP 从强到弱排序
+    sortedNeighborCells() {
+      const build = (cells, rat, type) => (cells || []).map(cell => {
+        const dec = parseInt(cell.pci, 16)
+        return {
+          rat,
+          band: this.getCellBand(type, cell.arfcn),
+          arfcn: cell.arfcn || '-',
+          pciHex: cell.pci || '-',
+          pciDec: Number.isNaN(dec) ? '-' : String(dec),
+          rsrp: cell.rsrp || '',
+          rsrq: cell.rsrq || '',
+          sinr: rat === 'NR' ? (cell.sinr || '') : ''
+        }
+      })
+      const list = [
+        ...build(this.monnc.nr, 'NR', 'nr'),
+        ...build(this.monnc.lte, 'LTE', 'lte')
+      ]
+      return list.sort((a, b) => {
         const va = parseFloat(a.rsrp)
         const vb = parseFloat(b.rsrp)
         if (isNaN(va) && isNaN(vb)) return 0
@@ -1074,16 +1378,9 @@ export default {
         return vb - va
       })
     },
-    sortedLteCells() {
-      const cells = this.monnc.lte || []
-      return [...cells].sort((a, b) => {
-        const va = parseFloat(a.rsrp)
-        const vb = parseFloat(b.rsrp)
-        if (isNaN(va) && isNaN(vb)) return 0
-        if (isNaN(va)) return 1
-        if (isNaN(vb)) return -1
-        return vb - va
-      })
+    // 频段设置页是否禁用(开启自动优选小区时不允许设置频段)
+    bandSettingsDisabled() {
+      return this.pciAutoSelect.enabled === true
     },
     // 优选PCI小区: 状态文案(后端未开启自动优选时为未开启)
     preferStatusText() {
@@ -1107,52 +1404,200 @@ export default {
     preferRound() {
       return Math.max(1, Number(this.pciAutoSelect.round) || 0)
     },
-    // 优选PCI小区: 决策原因, 由后端统计选优后给出
+    // 优选PCI小区: 决策原因, 只保留轮数与优选数量(具体小区由最终选定小区表格展示)
     preferDecisionText() {
-      return this.pciAutoSelect.reason || ''
+      const reason = this.pciAutoSelect.reason || ''
+      return reason.replace(/\(共\d+个\):.*$/, '').trim()
+    },
+    // 优选PCI小区: 最终选定的小区列表(用于最终结果表格展示)
+    preferSelectedCells() {
+      if (this.preferRunning)
+        return []
+      let rawCells = Array.isArray(this.pciAutoSelect.cells) ? this.pciAutoSelect.cells : []
+      // 兼容旧版结果文件: 没有 cells 数组时回退到 nr/lte 单小区字段
+      if (!rawCells.length) {
+        rawCells = []
+        ;['nr', 'lte'].forEach(rat => {
+          const cell = this.pciAutoSelect[rat]
+          if (cell && cell.pci !== undefined && cell.pci !== null && cell.pci !== '')
+            rawCells.push({ ...cell, rat: rat.toUpperCase() })
+        })
+      }
+      const totalRounds = Number(this.pciAutoSelect.round) || (Array.isArray(this.pciAutoSelect.rounds) ? this.pciAutoSelect.rounds.length : 0)
+      return rawCells.map(cell => {
+        const rat = String(cell.rat || '').toUpperCase() === 'LTE' ? 'LTE' : 'NR'
+        const type = rat === 'LTE' ? 'lte' : 'nr'
+        const arfcn = cell.arfcn !== undefined && cell.arfcn !== null && cell.arfcn !== '' ? String(cell.arfcn) : '-'
+        const pci = cell.pci !== undefined && cell.pci !== null && cell.pci !== '' ? String(cell.pci) : '-'
+        const rsrp = cell.rsrp !== undefined && cell.rsrp !== null && cell.rsrp !== '' ? String(cell.rsrp) : '-'
+        const rawBand = cell.band !== undefined && cell.band !== null && String(cell.band) !== '' ? String(cell.band) : ''
+        const band = rawBand ? `${rat === 'LTE' ? 'b' : 'n'}${rawBand}` : this.getCellBand(type, arfcn)
+        const hasCount = cell.count !== undefined && cell.count !== null && cell.count !== '' && Number.isFinite(Number(cell.count))
+        const stability = hasCount && totalRounds > 0 ? `${Number(cell.count)}/${totalRounds}` : '-'
+        return { rat, band, arfcn, pci, rsrp, stability }
+      })
+    },
+    // 优选PCI小区: 每轮探测结果列表(每完成一轮输出一组, 小区按 RSRP 从强到弱排序)
+    preferRoundResults() {
+      const rounds = Array.isArray(this.pciAutoSelect.rounds) ? this.pciAutoSelect.rounds : []
+      return rounds.map((item, idx) => {
+        const nr = Array.isArray(item.nr) ? item.nr : []
+        const lte = Array.isArray(item.lte) ? item.lte : []
+        const cells = [
+          ...nr.map(cell => ({ type: 'nr', cell })),
+          ...lte.map(cell => ({ type: 'lte', cell }))
+        ].sort((a, b) => {
+          const va = parseFloat(a.cell && a.cell.rsrp)
+          const vb = parseFloat(b.cell && b.cell.rsrp)
+          const aOk = Number.isFinite(va)
+          const bOk = Number.isFinite(vb)
+          if (aOk && bOk && va !== vb)
+            return vb - va
+          if (aOk !== bOk)
+            return aOk ? -1 : 1
+          return 0
+        })
+        const roundNo = Number(item.round) || (idx + 1)
+        return {
+          round: roundNo,
+          toneStyle: this.getRoundToneStyle(roundNo),
+          cells: cells.map(entry => {
+            const cell = entry.cell || {}
+            const arfcn = cell.arfcn !== undefined && cell.arfcn !== null && cell.arfcn !== '' ? String(cell.arfcn) : '-'
+            const pci = cell.pci !== undefined && cell.pci !== null && cell.pci !== '' ? String(cell.pci) : '-'
+            const rsrp = cell.rsrp !== undefined && cell.rsrp !== null && cell.rsrp !== '' ? String(cell.rsrp) : '-'
+            return {
+              rat: entry.type === 'nr' ? 'NR' : 'LTE',
+              band: this.getCellBand(entry.type, arfcn),
+              arfcn,
+              pci,
+              rsrp
+            }
+          })
+        }
+      })
     },
     // 5G/LTE 锁频/锁小区状态: 实时状态与频段设置两个页签共用同一份展示数据
     lockStatusSections() {
       const nr = this.realSettings.nrfreqlock || {}
       const lte = this.realSettings.ltefreqlock || {}
-      // 解锁状态下仅展示锁状态, 不展示下方频段/频点/SCS/PCI明细
       const isUnlocked = type => String(type ?? '0').trim() === '0'
-      const nrItems = [
-        { label: '锁状态', value: this.getFreqLockTypeText(nr.operatetype) }
-      ]
-      if (!isUnlocked(nr.operatetype)) {
-        nrItems.push(
-          { label: '频段', value: (nr.band || []).map(v => 'n' + v).join(', ') },
-          { label: '频点', value: (nr.arfcn || []).join(', ') },
-          { label: 'SCS', value: (nr.scstype || []).join(', ') },
-          { label: 'PCI', value: (nr.pci || []).join(', ') }
-        )
-      }
-      const lteItems = [
-        { label: '锁状态', value: this.getFreqLockTypeText(lte.operatetype) }
-      ]
-      if (!isUnlocked(lte.operatetype)) {
-        lteItems.push(
-          { label: '频段', value: (lte.band || []).map(v => 'b' + v).join(',') },
-          { label: '频点', value: (lte.arfcn || []).join(', ') },
-          { label: 'PCI', value: (lte.pci || []).join(', ') }
-        )
+      const buildRows = (lock, isNr) => {
+        const bands = Array.isArray(lock.band) ? lock.band : []
+        const arfcns = Array.isArray(lock.arfcn) ? lock.arfcn : []
+        const scsList = Array.isArray(lock.scstype) ? lock.scstype : []
+        const pcis = Array.isArray(lock.pci) ? lock.pci : []
+        const num = Math.max(Number(lock.num) || 0, bands.length, arfcns.length, isNr ? scsList.length : 0, pcis.length)
+        const pick = (list, index) => {
+          const value = list[index]
+          return value === undefined || value === null || String(value).trim() === '' ? '' : String(value).trim()
+        }
+        const rows = []
+        for (let i = 0; i < num; i++) {
+          const rawBand = pick(bands, i)
+          let band = '-'
+          if (rawBand) {
+            const cleaned = rawBand.replace(/^[nNbB]/, '')
+            band = cleaned ? `${isNr ? 'n' : 'b'}${cleaned}` : '-'
+          }
+          const scsRaw = isNr ? pick(scsList, i) : ''
+          rows.push({
+            band,
+            arfcn: pick(arfcns, i) || '-',
+            scs: isNr ? this.formatScsKhz(scsRaw) : '',
+            pci: pick(pcis, i) || '-'
+          })
+        }
+        return rows
       }
       return [
         {
           key: 'nr',
           title: '5G锁频/锁小区状态',
-          items: nrItems
+          isNr: true,
+          statusText: this.getFreqLockTypeText(nr.operatetype),
+          unlocked: isUnlocked(nr.operatetype),
+          rows: buildRows(nr, true)
         },
         {
           key: 'lte',
           title: 'LTE锁频/锁小区状态',
-          items: lteItems
+          isNr: false,
+          statusText: this.getFreqLockTypeText(lte.operatetype),
+          unlocked: isUnlocked(lte.operatetype),
+          rows: buildRows(lte, false)
         }
       ]
     }
   },
   methods: {
+    // 开启自动优选小区后进入频段设置页的提示弹窗
+    showBandSettingsLockedAlert() {
+      this.$alert(
+        '已开启自动优选小区，不允许进行频段设置!',
+        '无法进行频段设置',
+        { type: 'warning', confirmButtonText: '知道了' }
+      ).catch(() => {})
+    },
+    // 优选小区状态: 点击表格弹出展开窗口
+    openPreferDialog(type) {
+      if (type === 'round' && !this.preferRoundResults.length)
+        return
+      if (type === 'final' && !this.preferSelectedCells.length)
+        return
+      if (type === 'neighbor' && !this.sortedNeighborCells.length)
+        return
+      if (type === 'resident' && !(this.monsc && this.monsc.cell && this.monsc.cell.arfcn))
+        return
+      this.preferDialogType = type
+      this.preferDialogVisible = true
+    },
+    // 实时状态页: AT日志终端卡片高度与左侧5G/LTE锁状态卡片高度保持一致
+    setupAtLogHeight() {
+      this.$nextTick(() => {
+        this.syncAtLogHeight()
+        if (this._atLogSizeObserver) {
+          this._atLogSizeObserver.disconnect()
+          this._atLogSizeObserver = null
+        }
+        if (typeof ResizeObserver !== 'undefined' && this.$refs.statusLockGrid) {
+          this._atLogSizeObserver = new ResizeObserver(() => this.syncAtLogHeight())
+          this._atLogSizeObserver.observe(this.$refs.statusLockGrid)
+        }
+      })
+    },
+    syncAtLogHeight() {
+      const grid = this.$refs.statusLockGrid
+      const card = this.$refs.atLogCard
+      if (!grid || !card)
+        return
+      const height = Math.round(grid.getBoundingClientRect().height)
+      if (height > 0)
+        card.style.setProperty('--at-log-sync-height', `${height}px`)
+    },
+    // PCI小区设置页: 优选小区状态卡片高度与左侧配置卡片保持一致
+    setupPciCardHeight() {
+      this.$nextTick(() => {
+        this.syncPciStatusHeight()
+        if (this._pciCardObserver) {
+          this._pciCardObserver.disconnect()
+          this._pciCardObserver = null
+        }
+        if (typeof ResizeObserver !== 'undefined' && this.$refs.pciConfigCard) {
+          this._pciCardObserver = new ResizeObserver(() => this.syncPciStatusHeight())
+          this._pciCardObserver.observe(this.$refs.pciConfigCard)
+        }
+      })
+    },
+    syncPciStatusHeight() {
+      const config = this.$refs.pciConfigCard
+      const status = this.$refs.pciStatusCard
+      if (!config || !status)
+        return
+      const height = Math.round(config.getBoundingClientRect().height)
+      if (height > 0 && status.style.height !== `${height}px`)
+        status.style.height = `${height}px`
+    },
     formatBytes(bytes) {
       const n = Number(bytes)
       if (!Number.isFinite(n) || n < 0)
@@ -1164,6 +1609,28 @@ export default {
       if (n >= 1024)
         return `${(n / 1024).toFixed(2)} KB`
       return `${n} B`
+    },
+    // 物理小区ID: 十六进制转十进制显示
+    pciDecText(pci) {
+      const value = parseInt(pci, 16)
+      return Number.isNaN(value) ? '-' : String(value)
+    },
+    // 优选PCI小区: 按轮次生成颜色(黄金角分配色相, 保证每轮颜色不同)
+    getRoundToneStyle(round) {
+      const n = Math.max(1, Number(round) || 1)
+      const hue = Math.round((210 + (n - 1) * 137.508) % 360)
+      return {
+        '--round-accent': `hsl(${hue}, 68%, 42%)`,
+        '--round-bg': `hsl(${hue}, 78%, 96%)`
+      }
+    },
+    // 子载波间隔编号 -> kHz 文本(0:15kHz 1:30kHz 2:60kHz 3:120kHz 4:240kHz)
+    formatScsKhz(scs) {
+      const value = String(scs === undefined || scs === null ? '' : scs).trim()
+      if (value === '')
+        return '-'
+      const map = { '0': '15kHz', '1': '30kHz', '2': '60kHz', '3': '120kHz', '4': '240kHz' }
+      return map[value] || value
     },
     // 按设备支持的频段白名单, 根据 ARFCN 计算频段; 不支持的频段返回 '-'
     getCellBand(type, arfcn) {
@@ -1260,7 +1727,7 @@ export default {
       return raw
     },
     getFreqLockTypeText(type) {
-      const map = { '0': '解锁状态', '1': '锁频点+锁频段', '2': '锁小区+频点+锁频段', '3': '锁频段' }
+      const map = { '0': '解锁状态', '1': '锁频点+锁频段', '2': '锁小区', '3': '锁频段' }
       return map[type] || type
     },
     getRealBandTypeText() {
@@ -1313,7 +1780,7 @@ export default {
       this.monsc = data.monsc
       this.monnc = data.monnc
       // 自动优选小区探测状态(父级通过 sim.getOverview 同步到 wanData)
-      this.pciAutoSelect = data.pciAutoSelect || { enabled: false, running: false, remain: 0, round: 0, timeout: 0, reason: '', nr: null, lte: null }
+      this.pciAutoSelect = data.pciAutoSelect || { enabled: false, running: false, remain: 0, round: 0, timeout: 0, count: 2, reason: '', nr: null, lte: null, cells: [], rounds: [] }
       this.realSettings = data.realSettings
       if (!this.settingsInitialized) {
         this.settings.index = data.settings.index
@@ -1364,6 +1831,8 @@ export default {
         this.settings.pci_prefer.strategy = 'stability'
         const preferTimeout = Number(data.settings.pciAutoSelectTimeout)
         this.settings.pci_prefer.timeout = Number.isFinite(preferTimeout) && preferTimeout > 0 ? Math.floor(preferTimeout) : 60
+        const preferCount = Number(data.settings.pciAutoSelectCount)
+        this.settings.pci_prefer.count = Number.isFinite(preferCount) && preferCount >= 1 ? Math.min(5, Math.floor(preferCount)) : 2
         // 排除列表: UCI中的000为占位符, 过滤后为空时保留一个空输入框
         const excludeRaw = data.settings.pciAutoSelectExclude
         const excludeList = (Array.isArray(excludeRaw) ? excludeRaw : (excludeRaw === undefined || excludeRaw === null ? [] : [excludeRaw]))
@@ -1868,7 +2337,7 @@ export default {
         this.settings.nr_pci = { enabled: false, reSelEnabled: true, items: [{ enabled: false, pcid: '', band: '', freq: '', scs: '' }] }
         this.settings.lte_pci = { enabled: false, reSelEnabled: true, items: [{ enabled: false, pcid: '', band: '', freq: '' }] }
         this.settings.pci_mode = 'manual'
-        this.settings.pci_prefer = { strategy: 'stability', timeout: 60, exclude_pcis: [''] }
+        this.settings.pci_prefer = { strategy: 'stability', timeout: 60, count: 2, exclude_pcis: [''] }
         this.settings.detection_hosts = DEFAULT_DETECTION_HOSTS.map(host => ({ host, enabled: true }))
         this.$oui.call('sim', 'changeSimSettings', this.settings).then((response) => {
           if (response && response.code === 0) {
@@ -2033,6 +2502,8 @@ export default {
       }
     },
     selectNRBandOption(value) {
+      if (this.bandSettingsDisabled)
+        return
       if (value === 'unlocked') {
         this.settings.nrBand = 'unlocked'
         this.settings.nrBandUnLock = true
@@ -2044,6 +2515,8 @@ export default {
       this.settings.nrBandLockEnabled = true
     },
     selectLTEBandOption(value) {
+      if (this.bandSettingsDisabled)
+        return
       if (value === 'unlocked') {
         this.settings.lteBand = 'unlocked'
         this.settings.lteBandUnLock = true
@@ -2081,16 +2554,43 @@ export default {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--oui-space-4);
-  align-items: start;
+  align-items: stretch;
   grid-column: 1;
   min-width: 0;
+}
+
+/* 实时状态页: 锁频/锁小区状态卡片固定为可显示两行列表的高度 */
+.status-card-grid > .oui-section {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 244px;
+  overflow: hidden;
+}
+
+.status-card-grid > .oui-section .oui-section-header {
+  flex: 0 0 auto;
+}
+
+.status-card-grid > .oui-section .oui-section-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.status-card-grid .lock-table-scroll {
+  max-height: 105px;
+  overflow-x: auto;
+  overflow-y: auto;
 }
 
 .status-side-col {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--oui-space-4);
-  align-items: start;
+  align-items: stretch;
   min-width: 0;
 }
 
@@ -2098,24 +2598,57 @@ export default {
   grid-column: 1 / -1;
 }
 
-/* 驻留小区表格列较多: 压缩单元格使其自适应卡片宽度, 避免出现横向滚动条 */
+/* 驻留小区表格列较多: 内部文本不换行, 横向显示不全时允许在下方滚动 */
 .resident-card .table-scroll {
-  overflow-x: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .resident-card .sim-cell-table {
-  min-width: 0;
+  min-width: 760px;
 }
 
 .resident-card .table-row {
-  gap: var(--oui-space-1);
+  gap: var(--oui-space-2);
 }
 
 .resident-card .table-cell {
-  min-width: 0;
-  padding-right: 2px;
-  padding-left: 2px;
-  overflow-wrap: anywhere;
+  min-width: 64px;
+  padding: var(--oui-space-2) var(--oui-space-1);
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
+}
+
+/* PCI小区设置页当前驻留小区: 使用表格布局共享列宽, 表头与数据列居中对齐, 文本不换行 */
+.pci-resident-card .sim-cell-table,
+.resident-dialog-scroll .sim-cell-table {
+  display: table;
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+}
+
+.pci-resident-card .table-row,
+.resident-dialog-scroll .table-row {
+  display: table-row;
+}
+
+.pci-resident-card .table-cell,
+.resident-dialog-scroll .table-cell {
+  display: table-cell;
+  min-width: 64px;
+  padding: var(--oui-space-2) var(--oui-space-1);
+  text-align: center;
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
+}
+
+.pci-resident-card .header-row .table-cell,
+.resident-dialog-scroll .header-row .table-cell {
+  border-bottom: var(--oui-border-strong);
 }
 
 .status-tab-actions {
@@ -2137,12 +2670,85 @@ export default {
   min-width: 0;
 }
 
+/* PCI小区设置页(自动优选模式): 上排配置+优选状态(等高), 下排当前驻留+相邻小区 */
+.pci-settings-grid.is-prefer {
+  grid-template-areas:
+    "config status"
+    "resident neighbor";
+}
+
+.pci-settings-grid.is-prefer .pci-side-col {
+  display: contents;
+}
+
+.pci-settings-grid.is-prefer .pci-config-card { grid-area: config; }
+.pci-settings-grid.is-prefer .pci-status-card { grid-area: status; }
+.pci-settings-grid.is-prefer .pci-resident-card { grid-area: resident; }
+.pci-settings-grid.is-prefer .pci-neighbor-card { grid-area: neighbor; }
+
+/* 下排当前驻留小区与相邻小区卡片等高(内容较少的卡片下方留白) */
+.pci-settings-grid.is-prefer .pci-resident-card,
+.pci-settings-grid.is-prefer .pci-neighbor-card {
+  align-self: stretch;
+}
+
+/* 优选小区状态卡片固定为与左侧PCI小区设置卡片相同高度, 内容自适应滚动 */
+.pci-status-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pci-status-card .oui-section-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--oui-space-3) var(--oui-space-4);
+  overflow-y: auto;
+}
+
+.pci-prefer-status-box {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+}
+
+.pci-status-card .pci-prefer-status-body,
+.pci-status-card .pci-prefer-final,
+.pci-status-card .pci-prefer-subtitle {
+  flex: 0 0 auto;
+}
+
+.pci-status-card .pci-prefer-final-scroll {
+  max-height: 112px;
+  overflow-y: auto;
+}
+
+.pci-status-card .pci-prefer-round-table {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 112px;
+  overflow: hidden;
+}
+
+.pci-status-card .pci-prefer-round-table .pci-prefer-results-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+}
+
 /* 频段设置右列: 5G/LTE 两张锁频状态卡并排 */
 .band-status-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--oui-space-4);
-  align-items: start;
+  align-items: stretch;
   min-width: 0;
 }
 
@@ -2199,6 +2805,71 @@ export default {
   font-weight: 500;
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+/* 锁频/锁小区状态表格 */
+.lock-status-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oui-space-3);
+  padding-bottom: var(--oui-space-2);
+  margin-bottom: var(--oui-space-2);
+  border-bottom: var(--oui-border);
+}
+
+.lock-table-scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.lock-table {
+  min-width: 0;
+}
+
+.lock-table-row {
+  display: grid;
+  grid-template-columns: minmax(40px, .75fr) minmax(56px, 1.15fr) minmax(42px, .8fr) minmax(48px, .9fr);
+  align-items: center;
+  gap: var(--oui-space-1);
+  padding: 6px var(--oui-space-1);
+  text-align: center;
+}
+
+.lock-table.is-lte .lock-table-row {
+  grid-template-columns: minmax(48px, 1fr) minmax(72px, 1.4fr) minmax(48px, 1fr);
+}
+
+.lock-table-head {
+  background: var(--el-fill-color-light);
+  border-bottom: var(--oui-border);
+}
+
+.lock-table-head .cell-en {
+  margin-top: 0;
+}
+
+.lock-table-row:not(.lock-table-head) {
+  border-bottom: var(--oui-border);
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-caption);
+  font-weight: 500;
+}
+
+.lock-table-row:not(.lock-table-head):last-child {
+  border-bottom: none;
+}
+
+.lock-table-cell {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lock-table-empty {
+  padding: var(--oui-space-3) var(--oui-space-2);
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+  text-align: center;
 }
 
 /* 信号行: 标题靠左, 各项指标靠右 */
@@ -2321,7 +2992,16 @@ export default {
   overflow-x: auto;
 }
 
-.table-title {
+.neighbor-box {
+  min-width: 0;
+  margin: 0;
+  padding: var(--oui-space-1) var(--oui-space-2) var(--oui-space-2);
+  border: 1px dashed var(--el-border-color);
+  border-radius: var(--oui-radius);
+}
+
+.neighbor-box-title {
+  padding: 0 var(--oui-space-2);
   color: var(--oui-text-2);
   font-size: var(--oui-font-caption);
   font-weight: 500;
@@ -2438,14 +3118,29 @@ export default {
   margin-left: 0;
 }
 
+/* 基本设置页: 左侧配置表单, 右侧网络探测 */
+.basic-settings-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--oui-space-5);
+  align-items: start;
+}
+
+.basic-detection-panel {
+  min-width: 0;
+}
+
+.basic-detection-title {
+  margin-bottom: var(--oui-space-2);
+  color: var(--oui-text-2);
+  font-size: var(--oui-font-body);
+  font-weight: 500;
+  line-height: 32px;
+}
+
 /* --------------------------------------------------------------------------
    网络探测地址
    -------------------------------------------------------------------------- */
-
-.sim-detection-form-item,
-:deep(.sim-detection-form-item .el-form-item__content) {
-  width: 100%;
-}
 
 .sim-detection-section {
   display: flex;
@@ -2458,6 +3153,10 @@ export default {
   border: var(--oui-border);
   border-radius: var(--oui-radius);
   background: var(--el-fill-color-lighter);
+}
+
+.basic-detection-panel .sim-detection-section {
+  max-width: none;
 }
 
 .sim-detection-tip {
@@ -2556,6 +3255,15 @@ export default {
   min-width: 0;
 }
 
+.pci-prefer-probe-header {
+  position: relative;
+}
+
+.pci-prefer-probe-header.is-loading {
+  min-height: 64px;
+  align-items: center;
+}
+
 .pci-prefer-subtitle {
   display: flex;
   flex-wrap: wrap;
@@ -2573,6 +3281,136 @@ export default {
   font-weight: 500;
 }
 
+.pci-prefer-results {
+  margin-top: var(--oui-space-2);
+  border: var(--oui-border);
+  border-radius: var(--oui-radius);
+  overflow: hidden;
+  font-size: var(--oui-font-caption);
+}
+
+.pci-prefer-results-head,
+.pci-prefer-result-row {
+  display: grid;
+  grid-template-columns: minmax(40px, .75fr) minmax(32px, .55fr) minmax(36px, .65fr) minmax(52px, 1fr) minmax(42px, .75fr) minmax(64px, 1.15fr);
+  align-items: center;
+  gap: 2px;
+  padding: 6px var(--oui-space-2);
+  text-align: center;
+}
+
+.pci-prefer-final-head,
+.pci-prefer-result-row.pci-prefer-final-row {
+  grid-template-columns: minmax(24px, .4fr) minmax(28px, .45fr) minmax(32px, .55fr) minmax(46px, .8fr) minmax(38px, .65fr) minmax(32px, .55fr) minmax(56px, .95fr);
+}
+
+.pci-neighbor-head,
+.pci-prefer-result-row.pci-neighbor-row {
+  grid-template-columns: minmax(32px, .5fr) minmax(32px, .5fr) minmax(44px, .7fr) minmax(48px, .8fr) minmax(48px, .8fr) minmax(58px, 1fr) minmax(54px, .85fr) minmax(58px, .95fr);
+}
+
+.pci-neighbor-table .pci-prefer-results-head,
+.pci-neighbor-table .pci-prefer-result-row {
+  min-width: 458px;
+}
+
+.pci-prefer-results-scroll {
+  max-height: 238px;
+  overflow-y: auto;
+}
+
+.pci-prefer-final-scroll {
+  max-height: none;
+  overflow-y: visible;
+}
+
+.pci-prefer-round-table .pci-prefer-results-scroll {
+  max-height: 150px;
+}
+
+.pci-prefer-results-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--el-fill-color-light);
+  border-bottom: var(--oui-border);
+}
+
+.pci-prefer-results-head .cell-en {
+  margin-top: 0;
+}
+
+.pci-prefer-result-row {
+  --round-accent: transparent;
+  --round-bg: transparent;
+  border-bottom: var(--oui-border);
+  background: var(--round-bg);
+  box-shadow: inset 3px 0 0 var(--round-accent);
+  color: var(--oui-text-1);
+}
+
+.pci-prefer-result-row:last-child {
+  border-bottom: none;
+}
+
+.pci-prefer-result-row:hover {
+  filter: brightness(.97);
+}
+
+.pci-prefer-round-row .pr-col:first-child {
+  color: var(--round-accent);
+  font-weight: 600;
+}
+
+.pci-prefer-results .pr-col {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pci-prefer-empty-text {
+  grid-column: 2 / -1;
+  color: var(--oui-text-3);
+  text-align: left;
+}
+
+.pci-neighbor-table {
+  margin-top: 0;
+}
+
+.pci-neighbor-scroll {
+  max-height: 112px;
+  overflow-x: auto;
+  overflow-y: auto;
+}
+
+.resident-cell-scroll {
+  cursor: zoom-in;
+}
+
+.pci-prefer-results.is-clickable {
+  cursor: zoom-in;
+  transition: border-color .15s ease;
+}
+
+.pci-prefer-results.is-clickable:hover {
+  border-color: var(--el-color-primary-light-5);
+}
+
+/* 点击表格后的展开弹窗 */
+.pci-prefer-dialog-body {
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.pci-prefer-dialog-body .pci-prefer-results {
+  margin-top: 0;
+}
+
+.pci-prefer-dialog-body .pci-prefer-results-scroll {
+  max-height: none;
+  overflow-y: visible;
+}
+
 /* --------------------------------------------------------------------------
    锁频段
    -------------------------------------------------------------------------- */
@@ -2583,6 +3421,14 @@ export default {
   gap: var(--oui-space-3);
   width: 100%;
   min-width: 0;
+}
+
+.band-lock-form.is-disabled {
+  opacity: .55;
+}
+
+.band-lock-form.is-disabled .band-lock-title {
+  color: var(--oui-text-3);
 }
 
 .band-lock-row {
@@ -2819,13 +3665,6 @@ export default {
   background: var(--term-res-bg);
 }
 
-.at-log-hint {
-  margin-top: calc(var(--oui-space-1) * -1);
-  color: var(--oui-text-3);
-  font-size: var(--oui-font-caption);
-  text-align: right;
-}
-
 .at-log-actions {
   display: flex;
   align-items: center;
@@ -2867,6 +3706,20 @@ export default {
   min-height: 0;
 }
 
+/* 桌面端: AT日志终端卡片高度与左侧5G/LTE锁状态卡片保持等高 */
+@media (min-width: 1281px) {
+  .at-log-card {
+    box-sizing: border-box;
+    height: var(--at-log-sync-height, auto);
+  }
+
+  .at-log-card:not(.is-expanded) .at-log-terminal {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+  }
+}
+
 /* --------------------------------------------------------------------------
    响应式
    -------------------------------------------------------------------------- */
@@ -2875,6 +3728,14 @@ export default {
   .status-tab-content,
   .pci-tab-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pci-settings-grid.is-prefer {
+    grid-template-areas:
+      "config"
+      "status"
+      "resident"
+      "neighbor";
   }
 
   .status-card-grid,
@@ -2906,7 +3767,8 @@ export default {
 @media (max-width: 768px) {
   .status-card-grid,
   .status-side-col,
-  .band-status-row {
+  .band-status-row,
+  .basic-settings-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
