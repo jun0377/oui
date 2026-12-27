@@ -13,23 +13,12 @@
           <span class="oui-section-title">当前版本</span>
         </div>
         <div class="oui-section-body">
-          <div v-if="versionInfo" class="upgrade-version-list">
-            <div class="upgrade-version-item">
-              <span class="upgrade-version-label">版本号</span>
-              <span class="upgrade-version-value oui-mono">{{ versionInfo.version || '-' }}</span>
-            </div>
-            <div class="upgrade-version-item">
-              <span class="upgrade-version-label">构建时间</span>
-              <span class="upgrade-version-value">{{ versionInfo.build_timestamp || '-' }}</span>
-            </div>
-            <div class="upgrade-version-item">
-              <span class="upgrade-version-label">Commit ID</span>
-              <span class="upgrade-version-value oui-mono">{{ versionInfo.commit || '-' }}</span>
-            </div>
-          </div>
-          <div v-else class="oui-muted">
-            {{ $t('Loading') }}...
-          </div>
+          <el-descriptions v-if="versionInfo" :column="1" border size="small" class="upgrade-version-list">
+            <el-descriptions-item label="版本号"><span class="oui-mono">{{ versionInfo.version || '-' }}</span></el-descriptions-item>
+            <el-descriptions-item label="构建时间">{{ versionInfo.build_timestamp || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="Commit ID"><span class="oui-mono">{{ versionInfo.commit || '-' }}</span></el-descriptions-item>
+          </el-descriptions>
+          <el-skeleton v-else :rows="2" animated />
         </div>
       </section>
 
@@ -117,13 +106,13 @@
             </div>
           </div>
 
-          <div v-else-if="remoteChecking && !remoteResult" class="oui-muted">
+          <el-text v-else-if="remoteChecking && !remoteResult" type="info">
             {{ $t('Checking for updates') }}
-          </div>
+          </el-text>
 
-          <div v-else-if="!remoteResult" class="oui-muted">
+          <el-text v-else-if="!remoteResult" type="info">
             {{ $t('Checking for updates') }}
-          </div>
+          </el-text>
 
           <template v-else>
             <div v-if="remoteResult.result !== 'ok' || remoteResult.status === 'error'" class="remote-failed">
@@ -138,50 +127,49 @@
               </div>
             </div>
 
-            <div v-else-if="remoteResult.status === 'no_firmware'" class="oui-muted">
+            <el-text v-else-if="remoteResult.status === 'no_firmware'" type="info">
               {{ $t('No firmware on server') }}
-            </div>
+            </el-text>
 
             <template v-else-if="remoteFirmware">
-              <div
-                class="remote-banner"
-                :class="{
-                  'remote-banner-update': remoteResult.status === 'update_available',
-                  'remote-banner-latest': remoteResult.status === 'up_to_date',
-                  'remote-banner-older': remoteResult.status === 'server_older'
-                }"
-              >
-                <span v-if="remoteResult.status === 'update_available'">{{ $t('New version available') }}</span>
-                <span v-else-if="remoteResult.status === 'up_to_date'">
-                  {{ $t('Already up to date') }} ({{ remoteFirmware.version }})
-                </span>
-                <span v-else>
-                  {{ $t('Server firmware is older') }} ({{ remoteFirmware.version }})
-                </span>
-              </div>
+              <el-alert
+                v-if="remoteResult.status === 'update_available'"
+                class="remote-banner remote-banner-update"
+                type="success"
+                :closable="false"
+                show-icon
+                :title="$t('New version available')"
+              />
+              <el-alert
+                v-else-if="remoteResult.status === 'up_to_date'"
+                class="remote-banner remote-banner-latest"
+                type="info"
+                :closable="false"
+                show-icon
+                :title="$t('Already up to date') + ' (' + remoteFirmware.version + ')'"
+              />
+              <el-alert
+                v-else
+                class="remote-banner remote-banner-older"
+                type="warning"
+                :closable="false"
+                show-icon
+                :title="$t('Server firmware is older') + ' (' + remoteFirmware.version + ')'"
+              />
 
-              <div class="upgrade-version-list remote-info">
-                <div class="upgrade-version-item">
-                  <span class="upgrade-version-label">{{ $t('Remote version') }}</span>
-                  <span class="upgrade-version-value oui-mono">{{ remoteFirmware.version }}</span>
-                </div>
-                <div class="upgrade-version-item">
-                  <span class="upgrade-version-label">{{ $t('Size') }}</span>
-                  <span class="upgrade-version-value">{{ bytesToHuman(remoteFirmware.size) }}</span>
-                </div>
-                <div class="upgrade-version-item">
-                  <span class="upgrade-version-label">MD5</span>
-                  <span class="upgrade-version-value oui-mono remote-md5">{{ remoteFirmware.md5 }}</span>
-                </div>
-                <div class="upgrade-version-item">
-                  <span class="upgrade-version-label">{{ $t('Published at') }}</span>
-                  <span class="upgrade-version-value">{{ formatTime(remoteFirmware.uploaded_at) }}</span>
-                </div>
-                <div class="upgrade-version-item">
-                  <span class="upgrade-version-label">{{ $t('Release note') }}</span>
-                  <span class="upgrade-version-value remote-note">{{ remoteFirmware.release_note || '-' }}</span>
-                </div>
-              </div>
+              <el-descriptions :column="1" border size="small" class="upgrade-version-list remote-info">
+                <el-descriptions-item :label="$t('Remote version')">
+                  <span class="oui-mono">{{ remoteFirmware.version }}</span>
+                </el-descriptions-item>
+                <el-descriptions-item :label="$t('Size')">{{ bytesToHuman(remoteFirmware.size) }}</el-descriptions-item>
+                <el-descriptions-item label="MD5">
+                  <span class="oui-mono remote-md5">{{ remoteFirmware.md5 }}</span>
+                </el-descriptions-item>
+                <el-descriptions-item :label="$t('Published at')">{{ formatTime(remoteFirmware.uploaded_at) }}</el-descriptions-item>
+                <el-descriptions-item :label="$t('Release note')">
+                  <span class="remote-note">{{ remoteFirmware.release_note || '-' }}</span>
+                </el-descriptions-item>
+              </el-descriptions>
 
               <div class="oui-actionbar remote-actions">
                 <el-button
@@ -313,6 +301,57 @@
 </template>
 
 <script>
+// 检查更新结果的前端缓存(升级页每次进入都会重新挂载, 用 sessionStorage 跨页面复用)
+const CHECK_CACHE_KEY = '__oui__ota_check_cache__'
+const CHECK_CACHE_TTL = 5 * 60 * 1000
+// 后端异步检查的轮询间隔与最大轮询次数(约 90s 兜底)
+const CHECK_POLL_INTERVAL = 1500
+const CHECK_POLL_MAX = 60
+
+function readCheckCache() {
+  try {
+    const raw = sessionStorage.getItem(CHECK_CACHE_KEY)
+    if (!raw) return null
+    const cached = JSON.parse(raw)
+    if (!cached || !cached.result || !cached.ts) return null
+    if (Date.now() - cached.ts > CHECK_CACHE_TTL) {
+      sessionStorage.removeItem(CHECK_CACHE_KEY)
+      return null
+    }
+    return cached.result
+  } catch {
+    return null
+  }
+}
+
+function writeCheckCache(result) {
+  try {
+    sessionStorage.setItem(CHECK_CACHE_KEY, JSON.stringify({ ts: Date.now(), result }))
+  } catch {
+    // 忽略存储失败(如隐私模式)
+  }
+}
+
+function clearCheckCache() {
+  try {
+    sessionStorage.removeItem(CHECK_CACHE_KEY)
+  } catch {
+    // ignore
+  }
+}
+
+function normalizeCheckResult(res) {
+  if (!res || res.status === undefined) {
+    return {
+      result: 'error',
+      status: 'error',
+      firmware: null,
+      error: 'invalid_response'
+    }
+  }
+  return res
+}
+
 export default {
   data() {
     return {
@@ -344,7 +383,12 @@ export default {
       remoteConfirmVisible: false,
       remoteStarting: false,
       remoteRebootHandled: false,
-      remoteTimer: null
+      remoteTimer: null,
+      checkPollTimer: null,
+      checkPollCount: 0,
+      checkManual: false,
+      checkToken: 0,
+      destroyed: false
     }
   },
   computed: {
@@ -362,7 +406,7 @@ export default {
       return this.remoteResult.firmware
     },
     remoteCanUpgrade() {
-      return !!this.remoteFirmware && !this.remoteBusy && !this.remoteStarting && !this.upgrading
+      return !!this.remoteFirmware && !this.remoteBusy && !this.remoteStarting && !this.upgrading && !this.remoteChecking
     },
     remoteStageText() {
       const status = this.remoteStatus
@@ -384,9 +428,15 @@ export default {
     }, 2000)
   },
   beforeUnmount() {
+    this.destroyed = true
+    this.checkToken++
     if (this.remoteTimer) {
       clearInterval(this.remoteTimer)
       this.remoteTimer = null
+    }
+    if (this.checkPollTimer) {
+      clearTimeout(this.checkPollTimer)
+      this.checkPollTimer = null
     }
   },
   methods: {
@@ -532,40 +582,74 @@ export default {
       })
     },
     // ---- 远程升级 ----
+    // 检查更新: 命中前端缓存直接使用; 否则由后端异步查询并轮询结果
     checkUpdate(manual = false) {
-      if (this.remoteChecking || this.remoteBusy) return
+      if (this.remoteBusy) return
+
+      if (!manual) {
+        if (this.remoteChecking) return
+        const cached = readCheckCache()
+        if (cached) {
+          this.remoteResult = cached
+          return
+        }
+      } else {
+        clearCheckCache()
+      }
+
+      if (this.checkPollTimer) {
+        clearTimeout(this.checkPollTimer)
+        this.checkPollTimer = null
+      }
+      this.checkManual = !!manual
+      this.checkPollCount = 0
       this.remoteChecking = true
-      this.$oui.call('ota', 'check_update').then(res => {
-        if (!res || res.status === undefined) {
-          this.remoteResult = {
-            result: 'error',
-            status: 'error',
-            firmware: null,
-            error: 'invalid_response'
+      this.requestCheckUpdate(manual)
+    },
+    requestCheckUpdate(manual) {
+      const token = ++this.checkToken
+      this.$oui.call('ota', 'check_update', { force: !!manual }).then(res => {
+        if (this.destroyed || token !== this.checkToken) return
+
+        if (res && res.checking) {
+          // 后端正在后台查询, 稍后轮询直到拿到最终结果
+          if (++this.checkPollCount > CHECK_POLL_MAX) {
+            this.finishCheck({ result: 'error', status: 'error', firmware: null, error: 'timeout' })
+            return
           }
-        } else {
-          this.remoteResult = res
+          this.checkPollTimer = setTimeout(() => {
+            this.checkPollTimer = null
+            if (this.destroyed) return
+            this.requestCheckUpdate(false)
+          }, CHECK_POLL_INTERVAL)
+          return
         }
-        if (manual && res && res.result === 'ok' && res.status === 'error') {
-          this.$message.error(this.$t('Check for updates failed') + ': ' + this.remoteErrorText(res.error))
-        }
+
+        const result = normalizeCheckResult(res)
+        if (result.result === 'ok' && result.status !== 'error')
+          writeCheckCache(result)
+        this.finishCheck(result)
       }).catch(() => {
-        this.remoteResult = {
-          result: 'error',
-          status: 'error',
-          firmware: null,
-          error: 'rpc_failed'
-        }
-        if (manual) {
-          this.$message.error(this.$t('Check for updates failed'))
-        }
-      }).finally(() => {
-        this.remoteChecking = false
+        if (this.destroyed || token !== this.checkToken) return
+        this.finishCheck({ result: 'error', status: 'error', firmware: null, error: 'rpc_failed' })
       })
     },
+    finishCheck(result) {
+      this.remoteResult = result
+      this.remoteChecking = false
+      if (this.checkManual) {
+        this.checkManual = false
+        if (result.result !== 'ok') {
+          this.$message.error(this.$t('Check for updates failed'))
+        } else if (result.status === 'error') {
+          this.$message.error(this.$t('Check for updates failed') + ': ' + this.remoteErrorText(result.error))
+        }
+      }
+    },
     refreshRemoteStatus() {
+      if (this.destroyed) return
       this.$oui.call('ota', 'get_status').then(status => {
-        if (!status) return
+        if (this.destroyed || !status) return
         this.remoteStatus = status
         if (status.stage === 'upgrading') {
           this.handleRemoteReboot()
@@ -638,9 +722,7 @@ export default {
 
 /* ---- 版本信息 ---- */
 .upgrade-version-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oui-space-3);
+  width: 100%;
 }
 
 .upgrade-version-item {
@@ -721,26 +803,7 @@ export default {
 }
 
 .remote-banner {
-  padding: var(--oui-space-2) var(--oui-space-3);
   margin-bottom: var(--oui-space-3);
-  border-radius: var(--oui-radius);
-  font-size: var(--oui-font-body);
-  font-weight: 500;
-}
-
-.remote-banner-update {
-  color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-}
-
-.remote-banner-latest {
-  color: var(--el-color-success);
-  background: var(--el-color-success-light-9);
-}
-
-.remote-banner-older {
-  color: var(--el-color-warning);
-  background: var(--el-color-warning-light-9);
 }
 
 .remote-info {

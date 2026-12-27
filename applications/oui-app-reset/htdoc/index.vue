@@ -7,12 +7,14 @@
     </div>
 
     <div class="reset-danger">
-      <div class="reset-danger-head">
-        <el-icon><WarningFilled /></el-icon>
-        <span>{{ $t('Danger zone') }}</span>
-      </div>
-      <div class="reset-danger-body">
-        <p class="reset-danger-text">{{ $t('Reset description') }}</p>
+      <el-alert
+        type="error"
+        :closable="false"
+        show-icon
+        :title="$t('Danger zone')"
+        :description="$t('Reset description')"
+      />
+      <div class="oui-actionbar">
         <el-button type="danger" @click="doReset">{{ $t('Perform reset') }}</el-button>
       </div>
     </div>
@@ -47,43 +49,9 @@ export default {
 
 <style scoped>
 .reset-danger {
-  border: 1px solid var(--el-color-danger-light-7);
-  border-radius: var(--oui-radius-card);
-  background: var(--el-color-danger-light-9);
-  overflow: hidden;
-}
-
-.reset-danger-head {
   display: flex;
-  align-items: center;
-  gap: var(--oui-space-2);
-  padding: var(--oui-space-3) var(--oui-space-4);
-  border-bottom: 1px solid var(--el-color-danger-light-7);
-  color: var(--el-color-danger);
-  font-size: var(--oui-font-section);
-  font-weight: 600;
-}
-
-.reset-danger-body {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: var(--oui-space-4);
-  padding: var(--oui-space-4);
-}
-
-.reset-danger-text {
-  margin: 0;
-  color: var(--oui-text-2);
-  font-size: var(--oui-font-body);
-  line-height: 1.6;
-}
-
-@media (max-width: 768px) {
-  .reset-danger-body {
-    flex-direction: column;
-    align-items: flex-start;
-  }
 }
 </style>
 

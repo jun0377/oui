@@ -79,6 +79,14 @@ const router = createRouter({
   routes
 })
 
+// 会话校验放到后台进行, 不阻塞路由切换; 校验失败(会话过期/设备重启)再跳回登录页
+function verifySession() {
+  oui.isAlived().then(alive => {
+    if (!alive)
+      router.replace('/login')
+  }).catch(() => {})
+}
+
 router.beforeEach(async to => {
   await oui.waitUntil(() => oui.inited)
 
@@ -87,8 +95,11 @@ router.beforeEach(async to => {
     return
   }
 
-  if (!(await oui.isAlived()))
+  // 本地没有会话 ID 直接回登录页(无需等待 RPC); 有会话 ID 则先放行页面切换
+  if (!sessionStorage.getItem('__oui__sid__'))
     return '/login'
+
+  verifySession()
 
   if (import.meta.env.MODE === 'development')
     return

@@ -75,10 +75,14 @@
                   </span>
                 </div>
 
-                <div v-if="!enabledSims.length" class="sim-warning">
-                  <el-icon :size="16"><WarningFilled /></el-icon>
-                  <span>请至少启用一张 SIM 卡参与启动探测，否则无法判断是否保持直连模式。</span>
-                </div>
+                <el-alert
+                  v-if="!enabledSims.length"
+                  class="sim-warning"
+                  type="warning"
+                  :closable="false"
+                  show-icon
+                  title="请至少启用一张 SIM 卡参与启动探测，否则无法判断是否保持直连模式。"
+                />
 
                 <div class="sim-list">
                   <div
@@ -175,10 +179,13 @@
                   </div>
                 </div>
 
-                <div class="sim-note">
-                  <el-icon :size="14"><InfoFilled /></el-icon>
-                  <span>方向说明：RTT、抖动数值越小越好，需不超过设定阈值；RSRP 为负值，数值越大信号越强，需不低于设定阈值。</span>
-                </div>
+                <el-alert
+                  class="sim-note"
+                  type="info"
+                  :closable="false"
+                  show-icon
+                  title="方向说明：RTT、抖动数值越小越好，需不超过设定阈值；RSRP 为负值，数值越大信号越强，需不低于设定阈值。"
+                />
               </div>
             </div>
           </div>
@@ -195,33 +202,32 @@
                   <div class="boot-step-title">执行链路探测</div>
                   <div class="boot-step-desc">按步骤 1 的时长与阈值探测已启用的 SIM 卡</div>
                 </div>
-                <span class="step-tag">自动探测</span>
+                <el-tag class="step-tag" size="small" type="info" effect="plain" round>自动探测</el-tag>
               </div>
 
-              <div class="probe-summary">
-                <div class="probe-summary-item">
-                  <span class="probe-label">探测时长</span>
-                  <span class="probe-value">立即开始 · 持续 {{ strategy.probeSeconds ?? '—' }} 秒</span>
-                </div>
-                <div class="probe-summary-item">
-                  <span class="probe-label">探测对象</span>
-                  <span class="probe-value">{{ enabledSims.length ? enabledSimNames : '未启用' }}</span>
-                </div>
-                <div class="probe-summary-item">
-                  <span class="probe-label">探测指标</span>
-                  <span class="probe-value">RTT / 抖动 / RSRP</span>
-                </div>
-              </div>
+              <el-descriptions :column="1" border size="small" class="probe-summary">
+                <el-descriptions-item label="探测时长">立即开始 · 持续 {{ strategy.probeSeconds ?? '—' }} 秒</el-descriptions-item>
+                <el-descriptions-item label="探测对象">{{ enabledSims.length ? enabledSimNames : '未启用' }}</el-descriptions-item>
+                <el-descriptions-item label="探测指标">RTT / 抖动 / RSRP</el-descriptions-item>
+              </el-descriptions>
 
-              <div v-if="enabledSims.length" class="probe-threshold-list">
-                <div v-for="sim in enabledSims" :key="sim.index" class="probe-threshold-item">
-                  <span class="probe-sim-badge">SIM {{ sim.index }}</span>
-                  <span class="probe-threshold">RTT ≤ {{ sim.rtt ?? '—' }} ms</span>
-                  <span class="probe-threshold">抖动 ≤ {{ sim.jitter ?? '—' }} ms</span>
-                  <span class="probe-threshold">RSRP ≥ {{ sim.rsrp ?? '—' }} dBm</span>
-                </div>
-              </div>
-              <div v-else class="probe-empty">尚未启用 SIM 卡，请先在步骤 1 中启用至少一张 SIM 卡参与探测。</div>
+              <el-table v-if="enabledSims.length" :data="enabledSims" class="probe-threshold-list" size="small">
+                <el-table-column label="SIM" width="90">
+                  <template #default="{ row }">
+                    <el-tag size="small" type="primary" effect="plain">SIM {{ row.index }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="RTT 阈值" min-width="120">
+                  <template #default="{ row }">RTT ≤ {{ row.rtt ?? '—' }} ms</template>
+                </el-table-column>
+                <el-table-column label="抖动阈值" min-width="120">
+                  <template #default="{ row }">抖动 ≤ {{ row.jitter ?? '—' }} ms</template>
+                </el-table-column>
+                <el-table-column label="RSRP 阈值" min-width="130">
+                  <template #default="{ row }">RSRP ≥ {{ row.rsrp ?? '—' }} dBm</template>
+                </el-table-column>
+              </el-table>
+              <el-empty v-else :image-size="60" description="尚未启用 SIM 卡，请先在步骤 1 中启用至少一张 SIM 卡参与探测。" />
             </div>
           </div>
 
@@ -236,30 +242,35 @@
                   <div class="boot-step-title">结果判定</div>
                   <div class="boot-step-desc">按探测结果保持直连或切换聚合模式</div>
                 </div>
-                <span class="step-tag">自动切换</span>
+                <el-tag class="step-tag" size="small" type="info" effect="plain" round>自动切换</el-tag>
               </div>
 
               <div class="flow-outcomes">
-                <div class="flow-outcome is-success">
-                  <el-icon :size="18"><CircleCheckFilled /></el-icon>
-                  <div class="flow-outcome-main">
-                    <div class="flow-outcome-label">全部达标</div>
-                    <div class="flow-outcome-title">保持直连模式</div>
-                  </div>
-                </div>
-                <div class="flow-outcome is-warning">
-                  <el-icon :size="18"><Switch /></el-icon>
-                  <div class="flow-outcome-main">
-                    <div class="flow-outcome-label">任一未达标</div>
-                    <div class="flow-outcome-title">切换到聚合模式</div>
-                  </div>
-                </div>
+                <el-alert
+                  class="flow-outcome is-success"
+                  type="success"
+                  :closable="false"
+                  show-icon
+                  title="全部达标"
+                  description="保持直连模式"
+                />
+                <el-alert
+                  class="flow-outcome is-warning"
+                  type="warning"
+                  :closable="false"
+                  show-icon
+                  title="任一未达标"
+                  description="切换到聚合模式"
+                />
               </div>
 
-              <div class="result-note">
-                <el-icon :size="14"><InfoFilled /></el-icon>
-                <span>判定标准：探测结束后，所有已启用 SIM 卡的 RTT、抖动、RSRP 均达到步骤 1 设定的阈值时视为全部达标。</span>
-              </div>
+              <el-alert
+                class="result-note"
+                type="info"
+                :closable="false"
+                show-icon
+                title="判定标准：探测结束后，所有已启用 SIM 卡的 RTT、抖动、RSRP 均达到步骤 1 设定的阈值时视为全部达标。"
+              />
             </div>
           </div>
         </div>
@@ -616,17 +627,7 @@ export default {
 }
 
 .sim-warning {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin-bottom: var(--oui-space-3);
-  padding: 9px 12px;
-  border: 1px solid var(--el-color-danger-light-7);
-  border-radius: var(--oui-radius);
-  background: var(--el-color-danger-light-9);
-  color: var(--el-color-danger);
-  font-size: var(--oui-font-caption);
-  line-height: 1.5;
 }
 
 .sim-list {
@@ -805,13 +806,7 @@ export default {
 
 .sim-note,
 .result-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
   margin-top: var(--oui-space-3);
-  color: var(--oui-text-3);
-  font-size: var(--oui-font-caption);
-  line-height: 1.6;
 }
 
 .sim-note .el-icon,
@@ -822,9 +817,6 @@ export default {
 
 /* ---- 步骤 2: 探测摘要 ---- */
 .probe-summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--oui-space-3);
   margin-top: var(--oui-space-3);
 }
 
@@ -856,9 +848,6 @@ export default {
 }
 
 .probe-threshold-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
   margin-top: var(--oui-space-3);
 }
 
@@ -906,27 +895,6 @@ export default {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--oui-space-3);
   margin-top: var(--oui-space-3);
-}
-
-.flow-outcome {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid transparent;
-  border-radius: var(--oui-radius);
-}
-
-.flow-outcome.is-success {
-  border-color: var(--el-color-success-light-7);
-  background: var(--el-color-success-light-9);
-  color: var(--el-color-success);
-}
-
-.flow-outcome.is-warning {
-  border-color: var(--el-color-warning-light-7);
-  background: var(--el-color-warning-light-9);
-  color: var(--el-color-warning);
 }
 
 .flow-outcome-main {

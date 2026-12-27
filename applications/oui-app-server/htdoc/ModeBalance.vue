@@ -39,7 +39,8 @@
           </div>
 
           <div class="balance-pie">
-            <div class="balance-pie-chart" :style="{ background: pieGradient }">
+            <div class="balance-pie-chart">
+              <div ref="pieChartEl" class="balance-pie-canvas"></div>
               <div class="balance-pie-inner">
                 <div class="oui-metric-value">{{ totalConnections }}</div>
                 <div class="oui-metric-label">{{ $t('总连接数') }}</div>
@@ -66,6 +67,20 @@
 </template>
 
 <script>
+import * as echarts from 'echarts/core'
+import { PieChart } from 'echarts/charts'
+import { TooltipComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+
+echarts.use([PieChart, TooltipComponent, CanvasRenderer])
+
+function cssVarColor(name, fallback) {
+  if (typeof window === 'undefined')
+    return fallback
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return value || fallback
+}
+
 function normalizeChannelName(value) {
   return String(value || '').trim().toLowerCase()
 }
@@ -118,19 +133,28 @@ export default {
       handler() {
         this.syncUnsaved()
       }
+    },
+    pieChartData: {
+      deep: true,
+      handler() {
+        this.$nextTick(() => this.renderPieChart())
+      }
     }
   },
   mounted() {
     this.startAll()
+    this.$nextTick(() => this.initPieChart())
   },
   activated() {
     this.startAll()
+    this.$nextTick(() => this.resizePieChart())
   },
   deactivated() {
     this.stopAll()
   },
   beforeUnmount() {
     this.stopAll()
+    this.disposePieChart()
   },
   computed: {
     pieColors() {
@@ -188,55 +212,92 @@ export default {
           : 0
       }))
     },
-    pieLabelLinks() {
-      const centerX = 170
-      const centerY = 170
-      const labelRadius = 120
-      let current = 0
-      return this.pieLegendLinks
-        .filter(link => link.connections > 0)
-        .map((link) => {
-          const sweep = this.totalConnections > 0
-            ? (link.connections / this.totalConnections) * 360
-            : 0
-          const midAngle = current + sweep / 2 - 90
-          current += sweep
-          const radians = (midAngle * Math.PI) / 180
-          const anchorX = centerX + Math.cos(radians) * 94
-          const anchorY = centerY + Math.sin(radians) * 94
-          const labelX = centerX + Math.cos(radians) * labelRadius
-          const labelY = centerY + Math.sin(radians) * labelRadius
-          const side = Math.cos(radians) >= 0 ? 'right' : 'left'
-          const deltaX = labelX - anchorX
-          const deltaY = labelY - anchorY
-          return {
-            ...link,
-            side,
-            anchorClass: side === 'right' ? 'anchor-right' : 'anchor-left',
-            labelX,
-            labelY,
-            lineWidth: Math.max(24, Math.round(Math.sqrt(deltaX ** 2 + deltaY ** 2))),
-            lineAngle: Math.atan2(deltaY, deltaX) * 180 / Math.PI
-          }
-        })
-    },
-    pieGradient() {
-      if (!this.totalConnections) {
-        return 'conic-gradient(var(--el-fill-color) 0 100%)'
+    pieChartData() {
+      const links = this.pieLegendLinks.filter(link => link.connections > 0)
+      if (!links.length) {
+        return [{
+          name: '暂无连接',
+          value: 1,
+          itemStyle: { color: cssVarColor('--el-fill-color', '#e5e7eb') },
+          tooltip: { show: false },
+          label: { show: false },
+          labelLine: { show: false },
+          emphasis: { disabled: true }
+        }]
       }
-      let current = 0
-      const stops = this.pieLegendLinks
-        .filter(link => link.connections > 0)
-        .map((link) => {
-          const start = current
-          const end = current + (link.connections / this.totalConnections) * 100
-          current = end
-          return `${link.color} ${start}% ${end}%`
-        })
-      return `conic-gradient(${stops.join(', ')})`
+      return links.map(link => ({
+        name: `${link.name || '-'}(${link.iface || '-'})`,
+        value: link.connections,
+        itemStyle: { color: this.resolveColor(link.color) }
+      }))
     }
   },
   methods: {
+    resolveColor(color) {
+      const text = String(color || '').trim()
+      const match = /^var\((--[^)]+)\)$/.exec(text)
+      if (match)
+        return cssVarColor(match[1], '#1f4e79')
+      return text || '#1f4e79'
+    },
+    initPieChart() {
+      const el = this.$refs.pieChartEl
+      if (!el || this._pieChart)
+        return
+      this._pieChart = echarts.init(el)
+      this.renderPieChart()
+      if (typeof ResizeObserver !== 'undefined') {
+        this._pieResizeObserver = new ResizeObserver(() => this.resizePieChart())
+        this._pieResizeObserver.observe(el)
+      }
+    },
+    resizePieChart() {
+      if (!this._pieChart)
+        this.initPieChart()
+      else
+        this._pieChart.resize()
+    },
+    renderPieChart() {
+      if (!this._pieChart)
+        this.initPieChart()
+      if (!this._pieChart)
+        return
+      const data = this.pieChartData
+      const hasData = data.some(item => item.value > 0 && item.name !== '暂无连接')
+      this._pieChart.setOption({
+        animationDuration: 300,
+        tooltip: hasData
+          ? {
+              trigger: 'item',
+              formatter: params => `${params.name}<br/>连接数: ${params.value} (${params.percent}%)`
+            }
+          : { show: false },
+        series: [{
+          type: 'pie',
+          radius: ['62%', '98%'],
+          center: ['50%', '50%'],
+          avoidLabelOverlap: false,
+          label: { show: false },
+          labelLine: { show: false },
+          itemStyle: {
+            borderColor: cssVarColor('--el-bg-color', '#ffffff'),
+            borderWidth: 2
+          },
+          emphasis: { scale: true, scaleSize: 4 },
+          data
+        }]
+      }, { notMerge: true })
+    },
+    disposePieChart() {
+      if (this._pieResizeObserver) {
+        this._pieResizeObserver.disconnect()
+        this._pieResizeObserver = null
+      }
+      if (this._pieChart) {
+        this._pieChart.dispose()
+        this._pieChart = null
+      }
+    },
     formatTime(ts) {
       const date = ts ? new Date(ts) : null
       if (!date || Number.isNaN(date.getTime()))
@@ -485,13 +546,22 @@ export default {
 .balance-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--oui-space-5);
+  gap: 0;
   align-items: start;
 }
 
 .balance-config,
 .balance-preview {
   min-width: 0;
+}
+
+.balance-config {
+  padding-right: var(--oui-space-5);
+}
+
+.balance-preview {
+  padding-left: var(--oui-space-5);
+  border-left: 1px solid var(--el-border-color-lighter);
 }
 
 .balance-subhead {
@@ -565,16 +635,22 @@ export default {
 }
 
 .balance-pie-chart {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: relative;
+  width: 220px;
+  max-width: 100%;
+  height: 220px;
+}
+
+.balance-pie-canvas {
   width: 100%;
-  max-width: 220px;
-  aspect-ratio: 1;
-  border-radius: 50%;
+  height: 100%;
 }
 
 .balance-pie-inner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -584,6 +660,8 @@ export default {
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 50%;
   background: var(--el-bg-color);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
 
 .balance-legend {
@@ -630,6 +708,17 @@ export default {
   .balance-grid {
     grid-template-columns: 1fr;
     gap: var(--oui-space-4);
+  }
+
+  .balance-config {
+    padding-right: 0;
+  }
+
+  .balance-preview {
+    padding-top: var(--oui-space-4);
+    padding-left: 0;
+    border-top: 1px solid var(--el-border-color-lighter);
+    border-left: 0;
   }
 }
 </style>

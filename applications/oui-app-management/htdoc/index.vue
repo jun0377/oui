@@ -30,7 +30,7 @@
               </div>
               <div class="oui-section-body">
                 <div class="oui-metric">
-                  <span class="oui-status" :class="statusInfo.className">{{ statusInfo.label }}</span>
+                  <el-tag :type="statusInfo.className || 'info'">{{ statusInfo.label }}</el-tag>
                   <div class="oui-metric-meta">
                     {{ $t('上报状态') }}: {{ overview.reporting ? $t('上报中') : $t('未上报') }}
                   </div>
@@ -45,17 +45,19 @@
               <span class="oui-muted">{{ announcements.length }}</span>
             </div>
             <div class="oui-section-body">
-              <ul v-if="announcements.length" class="announce-list notice-list">
-                <li
-                  v-for="item in announcements"
-                  :key="item.id || (item.created_at + '-' + item.content)"
-                  class="announce-item notice-item"
-                >
-                  <span class="announce-date oui-mono">{{ formatAnnouncementTime(item.created_at) }}</span>
-                  <span class="announce-text notice-content">{{ item.content }}</span>
-                </li>
-              </ul>
-              <div v-else class="announce-empty">{{ $t('暂无公告') }}</div>
+              <el-table v-if="announcements.length" :data="announcements" class="announce-list notice-list" size="small">
+                <el-table-column label="时间" width="160">
+                  <template #default="{ row }">
+                    <span class="announce-date oui-mono">{{ formatAnnouncementTime(row.created_at) }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="内容" min-width="200">
+                  <template #default="{ row }">
+                    <span class="announce-text notice-content">{{ row.content }}</span>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <el-empty v-else :description="$t('暂无公告')" :image-size="60" />
             </div>
           </section>
 
@@ -65,37 +67,47 @@
               <span class="oui-muted">{{ commandLogs.length }}</span>
             </div>
             <div class="oui-section-body">
-              <ul v-if="commandLogs.length" class="announce-list cmd-list">
-                <li
-                  v-for="item in commandLogs"
-                  :key="item.id || (item.cmd_id + '-' + item.stage)"
-                  class="announce-item"
-                  :class="item.stage === 'received' ? 'cmd-received' : 'cmd-finished'"
-                >
-                  <span class="announce-date oui-mono">{{ item.time }}</span>
-                  <el-tag size="small" class="cmd-tag">{{ item.action }}</el-tag>
-                  <span
-                    v-if="item.stage === 'received'"
-                    class="announce-text cmd-params"
-                    :title="buildRawCommandText(item)"
-                  >{{ describeCommand(item) }}</span>
-                  <span v-else class="announce-text cmd-elapsed">{{ formatElapsed(item) }}</span>
-                  <el-tag
-                    v-if="item.stage === 'received' && item.result === 'duplicate'"
-                    size="small"
-                    class="cmd-tag"
-                    type="warning"
-                  >{{ $t('重复') }}</el-tag>
-                  <el-tag
-                    v-if="item.stage === 'finished'"
-                    size="small"
-                    class="cmd-tag"
-                    :type="getResultTagType(item.result)"
-                    :title="item.error || ''"
-                  >{{ getResultLabel(item.result) }}</el-tag>
-                </li>
-              </ul>
-              <div v-else class="announce-empty">{{ $t('暂无控制指令') }}</div>
+              <el-table v-if="commandLogs.length" :data="commandLogs" class="announce-list cmd-list" size="small">
+                <el-table-column label="时间" width="160">
+                  <template #default="{ row }">
+                    <span class="announce-date oui-mono">{{ row.time }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="指令" width="150">
+                  <template #default="{ row }">
+                    <el-tag size="small" class="cmd-tag">{{ row.action }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="参数 / 状态" min-width="200">
+                  <template #default="{ row }">
+                    <template v-if="row.stage === 'received'">
+                      <span
+                        class="announce-text cmd-params"
+                        :title="buildRawCommandText(row)"
+                      >{{ describeCommand(row) }}</span>
+                      <el-tag
+                        v-if="row.result === 'duplicate'"
+                        size="small"
+                        class="cmd-tag"
+                        type="warning"
+                      >{{ $t('重复') }}</el-tag>
+                    </template>
+                    <span v-else class="announce-text cmd-elapsed">{{ formatElapsed(row) }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="结果" width="120">
+                  <template #default="{ row }">
+                    <el-tag
+                      v-if="row.stage === 'finished'"
+                      size="small"
+                      class="cmd-tag"
+                      :type="getResultTagType(row.result)"
+                      :title="row.error || ''"
+                    >{{ getResultLabel(row.result) }}</el-tag>
+                  </template>
+                </el-table-column>
+              </el-table>
+              <el-empty v-else :description="$t('暂无控制指令')" :image-size="60" />
             </div>
           </section>
         </div>
@@ -155,14 +167,26 @@
             <span class="oui-muted">{{ logs.length }}</span>
           </div>
           <div class="oui-section-body">
-            <ul v-if="logs.length" ref="logList" class="log-list">
-              <li v-for="(item, index) in logs" :key="index" class="log-item">
-                <el-tag :type="getLogTagType(item.level)" size="small" class="log-level">{{ item.level }}</el-tag>
-                <span class="log-time oui-mono">{{ item.time }}</span>
-                <span class="log-message" :class="{ 'log-message-json': hasJsonPayload(item.message) }">{{ item.message }}</span>
-              </li>
-            </ul>
-            <div v-else class="announce-empty">{{ $t('暂无日志') }}</div>
+            <div v-if="logs.length" ref="logList" class="log-list">
+              <el-table :data="logs" size="small" style="width: 100%">
+                <el-table-column label="级别" width="100">
+                  <template #default="{ row }">
+                    <el-tag :type="getLogTagType(row.level)" size="small" class="log-level">{{ row.level }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="时间" width="160">
+                  <template #default="{ row }">
+                    <span class="log-time oui-mono">{{ row.time }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="内容" min-width="200">
+                  <template #default="{ row }">
+                    <span class="log-message" :class="{ 'log-message-json': hasJsonPayload(row.message) }">{{ row.message }}</span>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+            <el-empty v-else :description="$t('暂无日志')" :image-size="60" />
           </div>
         </section>
       </el-tab-pane>
@@ -174,16 +198,16 @@
 <script>
 import { describeCommand as buildCommandDescription, buildRawCommandText as buildCommandTooltip } from './commandCatalog'
 
-// 连接状态码 -> 文案/样式
+// 连接状态码 -> 文案/样式(el-tag type)
 const STATUS_META = {
-  not_running: { label: '服务未运行', className: 'is-warning' },
-  no_network: { label: '无网络', className: 'is-warning' },
-  connecting: { label: '连接中', className: 'is-warning' },
-  connected: { label: '已连接', className: 'is-success' },
-  auth_failed: { label: '认证失败', className: 'is-danger' },
-  cert_error: { label: '证书错误', className: 'is-danger' },
-  unreachable: { label: '服务器不可达', className: 'is-danger' },
-  failed: { label: '连接失败', className: 'is-danger' }
+  not_running: { label: '服务未运行', className: 'warning' },
+  no_network: { label: '无网络', className: 'warning' },
+  connecting: { label: '连接中', className: 'warning' },
+  connected: { label: '已连接', className: 'success' },
+  auth_failed: { label: '认证失败', className: 'danger' },
+  cert_error: { label: '证书错误', className: 'danger' },
+  unreachable: { label: '服务器不可达', className: 'danger' },
+  failed: { label: '连接失败', className: 'danger' }
 }
 
 export default {

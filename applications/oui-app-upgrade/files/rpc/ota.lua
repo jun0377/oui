@@ -7,6 +7,19 @@ local VERSION_FILE = '/etc/version'
 local STATUS_FILE = '/tmp/ota-status.json'
 local OTA_BIN = '/usr/bin/ota-upgrade'
 
+-- 检查更新的异步结果文件与缓存:
+--   LATEST_RAW_FILE  : 后台 `ota-upgrade latest-json` 的输出(仅成功时存在)
+--   LATEST_FAIL_FILE : 后台查询失败标记
+--   LATEST_LOCK_FILE : 后台任务运行锁(内容为启动时间戳)
+--   LATEST_CACHE_FILE: 已整理好的检查结果缓存(带 checked_at)
+local LATEST_RAW_FILE = '/tmp/ota-latest.raw'
+local LATEST_FAIL_FILE = '/tmp/ota-latest.fail'
+local LATEST_LOCK_FILE = '/tmp/ota-latest.lock'
+local LATEST_CACHE_FILE = '/tmp/ota-latest.json'
+-- 检查结果缓存有效期(秒)与后台任务锁超时时间(秒)
+local CHECK_CACHE_TTL = 300
+local CHECK_LOCK_TIMEOUT = 120
+
 local function exec(command)
     local pp = io.popen(command .. ' 2>/dev/null')
     if not pp then
@@ -15,6 +28,28 @@ local function exec(command)
     local data = pp:read('*a') or ''
     pp:close()
     return (data:gsub('[\r\n]+$', ''))
+end
+
+local function read_file(path)
+    local f = io.open(path, 'r')
+    if not f then
+        return nil
+    end
+    local data = f:read('*a')
+    f:close()
+    return data
+end
+
+local function write_file(path, data)
+    local tmp = path .. '.tmp'
+    local f = io.open(tmp, 'w')
+    if not f then
+        return false
+    end
+    f:write(data)
+    f:close()
+    os.rename(tmp, path)
+    return true
 end
 
 local function read_local_version()
@@ -50,8 +85,8 @@ local function date_digits(value)
     return digits:sub(1, 8)
 end
 
--- 检查更新: 仅向服务器查询固件元数据, 不下载固件
-function M.check_update()
+-- 将后台 latest-json 输出整理为前端使用的检查结果
+local function build_check_result(raw)
     local local_info = read_local_version()
     local result = {
         result = 'ok',
@@ -62,13 +97,12 @@ function M.check_update()
         error = ''
     }
 
-    local out = exec(OTA_BIN .. ' latest-json')
-    if out == '' then
+    if not raw or raw == '' then
         result.error = 'network_error'
         return result
     end
 
-    local ok, data = pcall(cjson.decode, out)
+    local ok, data = pcall(cjson.decode, raw)
     if not ok or type(data) ~= 'table' then
         result.error = 'invalid_response'
         return result
@@ -108,6 +142,121 @@ function M.check_update()
         result.status = 'server_older'
     end
     return result
+end
+
+local function read_cache()
+    local raw = read_file(LATEST_CACHE_FILE)
+    if not raw then
+        return nil
+    end
+    local ok, decoded = pcall(cjson.decode, raw)
+    if not ok or type(decoded) ~= 'table' then
+        return nil
+    end
+    return decoded
+end
+
+local function write_cache(result)
+    write_file(LATEST_CACHE_FILE, cjson.encode(result))
+end
+
+-- 后台检查任务是否仍在运行; 超时的残留锁自动清理
+local function check_job_running()
+    local data = read_file(LATEST_LOCK_FILE)
+    if not data then
+        return false
+    end
+    local started = tonumber(data:match('%d+') or '') or 0
+    if os.time() - started > CHECK_LOCK_TIMEOUT then
+        os.remove(LATEST_LOCK_FILE)
+        return false
+    end
+    return true
+end
+
+-- 启动后台检查: 不等待网络请求, 立即返回; 结果写入临时文件, 由后续轮询消费
+local function start_check_job()
+    local tmp = LATEST_RAW_FILE .. '.tmp'
+    os.remove(tmp)
+    os.remove(LATEST_FAIL_FILE)
+    os.remove(LATEST_RAW_FILE)
+    write_file(LATEST_LOCK_FILE, tostring(os.time()))
+
+    local cmd = string.format(
+        "( %s latest-json > %s 2>/dev/null; " ..
+        "if [ -s %s ]; then mv -f %s %s; rm -f %s; " ..
+        "else rm -f %s; date +%%s > %s; fi; " ..
+        "rm -f %s ) </dev/null >/dev/null 2>&1 &",
+        OTA_BIN, tmp, tmp, tmp, LATEST_RAW_FILE, LATEST_FAIL_FILE,
+        tmp, LATEST_FAIL_FILE, LATEST_LOCK_FILE)
+
+    local pp = io.popen(cmd, 'r')
+    if pp then
+        pp:close()
+    end
+end
+
+local function checking_result()
+    return {
+        result = 'ok',
+        status = 'checking',
+        checking = true,
+        local_version = read_local_version(),
+        firmware = cjson.null,
+        checked_at = os.time(),
+        error = ''
+    }
+end
+
+-- 检查更新(异步): 不再在事件循环内同步等待网络请求。
+-- 非强制检查优先返回有效缓存; 无有效缓存时启动后台任务并返回 checking,
+-- 前端轮询本接口直到拿到最终结果; params.force 为 true 时忽略缓存强制重新检查。
+function M.check_update(params)
+    local force = type(params) == 'table'
+        and (params.force == true or params.force == 1 or params.force == '1' or params.force == 'true')
+
+    -- 后台任务已完成: 消费本次结果
+    local raw = read_file(LATEST_RAW_FILE)
+    if raw and raw ~= '' then
+        local result = build_check_result(raw)
+        write_cache(result)
+        os.remove(LATEST_RAW_FILE)
+        return result
+    end
+
+    -- 后台任务失败(网络错误等): 返回失败结果并清除标记
+    if read_file(LATEST_FAIL_FILE) then
+        os.remove(LATEST_FAIL_FILE)
+        local result = build_check_result(nil)
+        write_cache(result)
+        return result
+    end
+
+    local running = check_job_running()
+    local cached = read_cache()
+
+    if not force and cached then
+        local age = os.time() - (tonumber(cached.checked_at) or 0)
+        if age >= 0 and age <= CHECK_CACHE_TTL then
+            return cached
+        end
+    end
+
+    if running then
+        if cached and not force then
+            cached.checking = true
+            return cached
+        end
+        return checking_result()
+    end
+
+    start_check_job()
+
+    if cached and not force then
+        cached.checking = true
+        return cached
+    end
+    return checking_result()
 end
 
 -- 读取后台 OTA 任务状态

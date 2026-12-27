@@ -8,19 +8,20 @@
 
     <!-- 工作模式: 单卡模式 / 聚合模式 / 负载均衡 -->
     <div class="mode-toolbar">
-      <div class="mode-switch" role="group">
-        <el-button
+      <el-radio-group
+        :model-value="workMode"
+        :disabled="!workModeReady"
+        class="mode-switch"
+        @change="selectWorkMode"
+      >
+        <el-radio-button
           v-for="option in modeOptions"
           :key="option.value"
-          class="mode-switch-btn"
-          :class="{ 'is-active': workMode === option.value }"
-          :disabled="!workModeReady"
-          :aria-pressed="workMode === option.value"
-          @click="selectWorkMode(option.value)"
+          :value="option.value"
         >
           {{ option.label }}
-        </el-button>
-      </div>
+        </el-radio-button>
+      </el-radio-group>
     </div>
 
     <!-- 单卡模式 -->
@@ -171,36 +172,7 @@ export default {
 }
 
 .mode-switch {
-  display: inline-flex;
   flex-wrap: wrap;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--el-border-color);
-  border-radius: var(--oui-radius);
-  background: var(--el-fill-color-light);
-}
-
-.mode-switch :deep(.el-button) {
-  height: 30px;
-  margin: 0;
-  padding: 0 14px;
-  border: 0;
-  border-radius: var(--oui-radius-sm);
-  background: transparent;
-  color: var(--el-text-color-regular);
-  font-size: var(--oui-font-body);
-  box-shadow: none;
-}
-
-.mode-switch :deep(.el-button:hover) {
-  background: var(--el-fill-color);
-  color: var(--el-text-color-primary);
-}
-
-.mode-switch :deep(.el-button.is-active) {
-  background: var(--el-color-primary);
-  color: #fff;
-  font-weight: 600;
 }
 </style>
 

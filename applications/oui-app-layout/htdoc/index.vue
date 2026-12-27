@@ -54,7 +54,11 @@
           </template>
         </el-menu>
 
-        <div v-if="menuKeyword && !filteredMenus.length" class="aside-empty">{{ $t('No menu found') }}</div>
+        <el-empty
+          v-if="menuKeyword && !filteredMenus.length"
+          :image-size="48"
+          :description="$t('No menu found')"
+        />
       </el-scrollbar>
     </el-aside>
 

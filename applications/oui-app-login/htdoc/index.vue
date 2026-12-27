@@ -103,12 +103,16 @@ export default {
 
 <style scoped>
 .login-page {
+  --login-card-w: 380px;
+  --login-layout-w: min(42vw, 460px);
+  --login-gap: clamp(32px, 6vw, 96px);
+  --login-bg-logo-w: min(78vw, 920px);
   position: fixed;
   inset: 0;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  padding: 24px clamp(24px, 12vw, 180px) 24px 24px;
+  justify-content: center;
+  padding: 24px 24px 24px calc(var(--login-layout-w) + var(--login-gap) + 24px);
   overflow: hidden;
   background: var(--oui-page-bg);
 }
@@ -120,15 +124,16 @@ export default {
   z-index: 0;
   background-image: var(--login-bg-logo);
   background-repeat: no-repeat;
-  background-position: 12% 48%;
-  background-size: min(42vw, 460px) auto;
-  opacity: 0.28;
+  /* Logo 放大作为整页背景水印, 登录框在背景之上居中偏右展示 */
+  background-position: 38% 48%;
+  background-size: var(--login-bg-logo-w) auto;
+  opacity: 0.22;
   pointer-events: none;
 }
 
 html.dark .login-page::before {
   filter: brightness(1.5);
-  opacity: 0.32;
+  opacity: 0.26;
 }
 
 .login-showcase {
@@ -161,7 +166,7 @@ html.dark .login-page::before {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 380px;
+  max-width: var(--login-card-w);
 }
 
 .login-brand {

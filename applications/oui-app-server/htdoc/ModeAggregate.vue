@@ -40,24 +40,16 @@
             <span class="oui-section-title">连接详情</span>
           </div>
 
-          <div class="aggregate-status-list">
-            <div class="aggregate-status-row">
-              <span class="aggregate-status-label">{{ $t('连接状态') }}</span>
-              <span class="oui-status" :class="'is-' + getStatusTagType()">{{ getConnectionStatusText() }}</span>
-            </div>
-            <div class="aggregate-status-row">
-              <span class="aggregate-status-label">{{ $t('延时') }}</span>
-              <span class="oui-status" :class="'is-' + getRttTagType(serverStatus.rtt)">{{ getRttText() }}</span>
-            </div>
-            <div class="aggregate-status-row">
-              <span class="aggregate-status-label">{{ $t('服务器节点') }}</span>
-              <span class="aggregate-status-value">{{ serverStatus.location || '-' }}</span>
-            </div>
-            <div class="aggregate-status-row">
-              <span class="aggregate-status-label">{{ $t('服务器版本') }}</span>
-              <span class="aggregate-status-value">{{ serverStatus.version || '-' }}</span>
-            </div>
-          </div>
+          <el-descriptions :column="1" border size="small" class="aggregate-status-list">
+            <el-descriptions-item :label="$t('连接状态')">
+              <el-tag size="small" :type="getStatusTagType()">{{ getConnectionStatusText() }}</el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item :label="$t('延时')">
+              <el-tag size="small" :type="getRttTagType(serverStatus.rtt)">{{ getRttText() }}</el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item :label="$t('服务器节点')">{{ serverStatus.location || '-' }}</el-descriptions-item>
+            <el-descriptions-item :label="$t('服务器版本')">{{ serverStatus.version || '-' }}</el-descriptions-item>
+          </el-descriptions>
         </div>
       </div>
     </div>
@@ -461,8 +453,7 @@ export default {
 }
 
 .aggregate-status-list {
-  display: flex;
-  flex-direction: column;
+  width: 100%;
 }
 
 .aggregate-status-row {

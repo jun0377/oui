@@ -14,9 +14,10 @@
       <!-- 概览 -->
       <el-tab-pane label="概览" name="overview">
         <div v-if="!overviewLoaded" class="relay-tab-body">
-          <section class="oui-section relay-loading">
-            <span class="relay-spinner" aria-hidden="true"></span>
-            <div class="relay-loading-text">正在获取组网状态…</div>
+          <section class="oui-section">
+            <div class="oui-section-body">
+              <el-skeleton :rows="5" animated />
+            </div>
           </section>
         </div>
         <div v-else class="relay-tab-body">
@@ -33,8 +34,9 @@
                 </div>
               </template>
               <template v-else>
-                <div class="summary-value scroll-wrap" :class="item.className" :title="item.value">
-                  <span class="scroll-inner">{{ item.value }}</span>
+                <div class="summary-value scroll-wrap" :title="item.value">
+                  <el-tag v-if="item.key === 'status'" :type="item.className || 'info'">{{ item.value }}</el-tag>
+                  <span v-else class="scroll-inner">{{ item.value }}</span>
                 </div>
                 <div class="summary-meta scroll-wrap" :title="item.meta">
                   <span class="scroll-inner">{{ item.meta }}</span>
@@ -52,119 +54,17 @@
               </div>
             </div>
             <div class="oui-section-body topology-body">
-              <div v-if="!overview.enabled && !overview.available" class="topology-empty">
-                <div class="topology-empty-title">中继组网未启用</div>
-                <div class="oui-muted">请等待中继管理平台下发组网配置，或确认本机组网服务状态</div>
-              </div>
-              <div v-else-if="!relayNode && !topologyChildren.length" class="topology-empty">
-                <div class="topology-empty-title">未获取到组网节点</div>
-                <div class="oui-muted">{{ overview.running ? '尚未发现可用的中继节点或路由' : '组网核心程序未运行' }}</div>
-              </div>
-              <div v-else ref="topologyStage" class="topology-stage">
-                <svg
-                  class="topology-lines"
-                  :viewBox="`0 0 ${stageWidth} ${stageHeight}`"
-                  preserveAspectRatio="none"
-                  aria-hidden="true"
-                >
-                  <path
-                    v-for="link in topologyLinks"
-                    :key="link.key"
-                    :d="link.d"
-                    class="link-line"
-                    :class="{ offline: !link.online }"
-                  />
-                  <g
-                    v-for="link in offlineTopologyLinks"
-                    :key="'x-' + link.key"
-                    class="link-x"
-                    :transform="`translate(${link.mx} ${link.my})`"
-                  >
-                    <line x1="-5" y1="-5" x2="5" y2="5" />
-                    <line x1="-5" y1="5" x2="5" y2="-5" />
-                  </g>
-                </svg>
-
-                <!-- 中继节点 -->
-                <div
-                  v-if="relayNode"
-                  ref="relayCard"
-                  class="topology-card relay-node"
-                  :class="{ offline: !relayOnline }"
-                >
-                  <div class="topology-card-head">
-                    <div class="node-identity">
-                      <div class="node-avatar relay-avatar">中继</div>
-                      <div class="node-titles">
-                        <div class="node-name scroll-wrap" :title="relayNodeTitle">
-                          <span class="scroll-inner">{{ relayNodeTitle }}</span>
-                        </div>
-                        <div v-if="relayNodeSub" class="node-sub scroll-wrap" :title="relayNodeSub">
-                          <span class="scroll-inner">{{ relayNodeSub }}</span>
-                        </div>
-                      </div>
-                    </div>
-                    <span class="status-pill" :class="relayOnline ? 'online' : 'offline'">
-                      <i class="status-dot"></i>{{ relayOnline ? '在线' : '离线' }}
-                    </span>
-                  </div>
-                  <div class="topology-fields">
-                    <div class="topology-field">
-                      <span>角色</span>
-                      <b>中继节点</b>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- 本机与发现的其他节点 -->
-                <div v-if="topologyChildren.length" class="topology-children">
-                  <div
-                    v-for="node in topologyChildren"
-                    :key="node.key"
-                    class="topology-card child-node"
-                    :class="{ offline: !node.online, 'is-self': node.role === 'self' }"
-                    :data-topology-child="node.key"
-                    :data-online="node.online ? '1' : '0'"
-                  >
-                    <div class="topology-card-head">
-                      <div class="node-identity">
-                        <div class="node-avatar" :class="{ self: node.role === 'self' }">
-                          {{ node.role === 'self' ? '本机' : '节' }}
-                        </div>
-                        <div class="node-titles">
-                          <div class="node-name scroll-wrap" :title="node.hostname || node.ipv4">
-                            <span class="scroll-inner">{{ node.hostname || node.ipv4 || '未知节点' }}</span>
-                          </div>
-                          <div class="node-sub scroll-wrap" :title="node.ipv4 || node.ip">
-                            <span class="scroll-inner">{{ node.ipv4 || node.ip || '—' }}</span>
-                          </div>
-                        </div>
-                      </div>
-                      <span class="status-pill" :class="node.online ? 'online' : 'offline'">
-                        <i class="status-dot"></i>{{ node.online ? '在线' : '离线' }}
-                      </span>
-                    </div>
-                    <div class="topology-fields">
-                      <div class="topology-field">
-                        <span>角色</span>
-                        <b>{{ roleLabel(node.role) }}</b>
-                      </div>
-                      <div class="topology-field">
-                        <span>序列号</span>
-                        <b class="mono">{{ node.serial || '—' }}</b>
-                      </div>
-                      <div class="topology-field">
-                        <span>子网代理</span>
-                        <b class="mono">{{ node.proxy_cidrs || '—' }}</b>
-                      </div>
-                      <div class="topology-field">
-                        <span>链路时延</span>
-                        <b>{{ formatLatency(displayLatency(node)) }}</b>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <el-empty
+                v-if="!overview.enabled && !overview.available"
+                class="topology-empty"
+                description="中继组网未启用：请等待中继管理平台下发组网配置，或确认本机组网服务状态"
+              />
+              <el-empty
+                v-else-if="!relayNode && !topologyChildren.length"
+                class="topology-empty"
+                :description="'未获取到组网节点：' + (overview.running ? '尚未发现可用的中继节点或路由' : '组网核心程序未运行')"
+              />
+              <div v-else ref="topologyChartEl" class="topology-echart" :style="{ height: topologyChartHeight + 'px' }"></div>
             </div>
           </section>
         </div>
@@ -173,9 +73,13 @@
       <!-- 设置 -->
       <el-tab-pane label="设置" name="settings">
         <div class="relay-tab-body">
-          <div class="relay-settings-note">
-            <strong>说明：</strong>本机组网参数由中继管理平台统一下发，以下为设备当前已保存的组网配置，仅供查看；如需调整请在管理平台网页的“组网节点设置”中修改。
-          </div>
+          <el-alert
+            class="relay-settings-note"
+            type="info"
+            :closable="false"
+            show-icon
+            title="说明"
+          >本机组网参数由中继管理平台统一下发，以下为设备当前已保存的组网配置，仅供查看；如需调整请在管理平台网页的“组网节点设置”中修改。</el-alert>
 
           <div class="settings-grid">
             <section class="oui-section">
@@ -236,11 +140,33 @@
 </template>
 
 <script>
+import * as echarts from 'echarts/core'
+import { GraphChart } from 'echarts/charts'
+import { TooltipComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+
+echarts.use([GraphChart, TooltipComponent, CanvasRenderer])
+
+function cssVarColor(name, fallback) {
+  if (typeof window === 'undefined')
+    return fallback
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return value || fallback
+}
+
+function escapeHtml(value) {
+  return String(value === null || value === undefined ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
 const STATUS_META = {
-  normal: { label: '正常', className: 'is-success' },
-  disconnected: { label: '未连接', className: 'is-warning' },
-  stopped: { label: '未启动', className: 'is-warning' },
-  disabled: { label: '已禁用', className: 'is-muted' }
+  normal: { label: '正常', className: 'success' },
+  disconnected: { label: '未连接', className: 'warning' },
+  stopped: { label: '未启动', className: 'warning' },
+  disabled: { label: '已禁用', className: 'info' }
 }
 
 const toList = (value) => {
@@ -295,9 +221,7 @@ export default {
       refreshing: false,
       overview: emptyOverview(),
       settings: emptySettings(),
-      stageWidth: 0,
-      stageHeight: 0,
-      topologyLinks: [],
+      topologyChartHeight: 330,
       refreshTimer: null,
       settingsTimer: null,
       resizeObserver: null,
@@ -309,7 +233,7 @@ export default {
   computed: {
     statusMeta() {
       const code = this.overview.status || 'stopped'
-      return STATUS_META[code] || { label: '未知状态', className: 'is-muted' }
+      return STATUS_META[code] || { label: '未知状态', className: 'info' }
     },
     relayPresent() {
       const center = this.overview.center
@@ -402,9 +326,6 @@ export default {
       }
       return list
     },
-    offlineTopologyLinks() {
-      return this.topologyLinks.filter(link => !link.online)
-    },
     summaryItems() {
       const meta = this.statusMeta
       const relay = this.relayNode
@@ -470,6 +391,23 @@ export default {
         }
         this.updateOverflowScroll()
       })
+    },
+    overview: {
+      deep: true,
+      flush: 'post',
+      handler() {
+        if (this.activeTab !== 'overview')
+          return
+        if (this.$refs.topologyChartEl)
+          this.renderTopologyChart()
+        else
+          this.setupTopologyObserver()
+      }
+    },
+    overviewLoaded(loaded) {
+      if (!loaded || this.activeTab !== 'overview')
+        return
+      this.setupTopologyObserver()
     }
   },
   created() {
@@ -502,6 +440,7 @@ export default {
       this.resizeObserver.disconnect()
       this.resizeObserver = null
     }
+    this.disposeTopologyChart()
   },
   methods: {
     refreshAll() {
@@ -541,7 +480,6 @@ export default {
         this.updateOverflowScroll()
       }).catch(() => {
         this.overview = emptyOverview()
-        this.topologyLinks = []
       }).finally(() => {
         this.overviewLoading = false
         this.overviewLoaded = true
@@ -573,26 +511,25 @@ export default {
     },
     setupTopologyObserver() {
       this.$nextTick(() => {
-        this.computeTopologyLines()
+        this.renderTopologyChart()
         this.updateOverflowScroll()
-        const stage = this.$refs.topologyStage
+        const stage = this.$refs.topologyChartEl
         if (this.resizeObserver) {
           this.resizeObserver.disconnect()
           this.resizeObserver = null
         }
         if (stage && typeof ResizeObserver !== 'undefined') {
           this.resizeObserver = new ResizeObserver(() => {
-            this.computeTopologyLines()
-            this.updateOverflowScroll()
+            if (this.activeTab === 'overview' && this.$refs.topologyChartEl)
+              this.renderTopologyChart()
           })
           this.resizeObserver.observe(stage)
         }
       })
     },
     handleResize() {
-      if (this.activeTab === 'overview') {
-        this.computeTopologyLines()
-      }
+      if (this.activeTab === 'overview')
+        this.renderTopologyChart()
       this.updateOverflowScroll()
     },
     updateOverflowScroll() {
@@ -610,42 +547,223 @@ export default {
         }
       })
     },
-    computeTopologyLines() {
-      const stage = this.$refs.topologyStage
-      const center = this.$refs.relayCard
-      if (!stage || !center) {
-        this.topologyLinks = []
-        this.stageWidth = 0
-        this.stageHeight = 0
+    disposeTopologyChart() {
+      if (this._topologyChart) {
+        this._topologyChart.dispose()
+        this._topologyChart = null
+      }
+      this._topologyChartEl = null
+    },
+    renderTopologyChart() {
+      const el = this.$refs.topologyChartEl
+      if (!el) {
+        this.disposeTopologyChart()
         return
       }
-      const stageRect = stage.getBoundingClientRect()
-      if (!stageRect.width || !stageRect.height) {
-        return
+      const width = Math.max(el.clientWidth || (el.parentElement && el.parentElement.clientWidth) || 800, 280)
+      const relay = this.relayNode
+      const children = this.topologyChildren
+      const nodeH = 92
+      const gapX = 18
+      const gapY = 46
+      const topPad = 20
+      const minNodeW = 190
+      const cols = children.length
+        ? Math.max(1, Math.min(children.length, Math.floor((width - 28 + gapX) / (minNodeW + gapX))))
+        : 1
+      const rows = children.length ? Math.ceil(children.length / cols) : 0
+      const nodeW = cols > 1
+        ? Math.max(minNodeW, Math.floor((width - 28 - (cols - 1) * gapX) / cols))
+        : Math.min(230, Math.max(minNodeW, width - 28))
+      const relayW = Math.min(250, nodeW + 20)
+      const relayY = topPad + nodeH / 2
+      const childrenTopY = relay ? topPad + nodeH + gapY + nodeH / 2 : topPad + nodeH / 2
+      const contentBottom = children.length
+        ? childrenTopY + (rows - 1) * (nodeH + gapY) + nodeH / 2
+        : relayY + nodeH / 2
+      const chartHeight = Math.max(300, Math.ceil(contentBottom + topPad))
+      if (this.topologyChartHeight !== chartHeight)
+        this.topologyChartHeight = chartHeight
+      el.style.height = `${chartHeight}px`
+      if (!this._topologyChart || this._topologyChartEl !== el) {
+        this.disposeTopologyChart()
+        this._topologyChart = echarts.init(el)
+        this._topologyChartEl = el
       }
-      const centerRect = center.getBoundingClientRect()
-      const cx = centerRect.left + centerRect.width / 2 - stageRect.left
-      const cy = centerRect.bottom - stageRect.top
-      const children = stage.querySelectorAll('[data-topology-child]')
-      const links = []
-      const relayOnline = this.relayOnline
-      children.forEach((el, index) => {
-        const rect = el.getBoundingClientRect()
-        const x = rect.left + rect.width / 2 - stageRect.left
-        const y = rect.top - stageRect.top
-        const midY = cy + Math.max(18, (y - cy) / 2)
-        const online = relayOnline && el.dataset.online === '1'
-        links.push({
-          key: el.dataset.topologyChild || String(index),
+      this._topologyChart.resize()
+
+      const text1 = cssVarColor('--el-text-color-primary', '#303133')
+      const text2 = cssVarColor('--el-text-color-regular', '#606266')
+      const text3 = cssVarColor('--el-text-color-secondary', '#909399')
+      const bgCard = cssVarColor('--el-bg-color', '#ffffff')
+      const bgOffline = cssVarColor('--el-fill-color-light', '#f5f7fa')
+      const borderLighter = cssVarColor('--el-border-color', '#dcdfe6')
+      const borderLight = cssVarColor('--el-border-color-light', '#e4e7ed')
+      const primaryBorder = cssVarColor('--el-color-primary-light-3', '#6283a1')
+      const successBorder = cssVarColor('--el-color-success', '#67c23a')
+      const dangerColor = cssVarColor('--el-color-danger', '#f56c6c')
+      const tooltipBg = cssVarColor('--el-bg-color-overlay', '#ffffff')
+
+      const clean = value => String(value === null || value === undefined ? '' : value).replace(/[{}|]/g, '').trim()
+      // 不可见锚点固定坐标范围，确保 view 坐标系统等比 1:1 映射，避免节点卡片被压缩
+      const nodes = [
+        { name: '__anchor-tl', x: 0, y: 0, symbolSize: 1, silent: true, itemStyle: { opacity: 0 }, label: { show: false } },
+        { name: '__anchor-br', x: width, y: chartHeight, symbolSize: 1, silent: true, itemStyle: { opacity: 0 }, label: { show: false } }
+      ]
+      if (relay) {
+        const online = this.relayOnline
+        nodes.push({
+          name: 'relay',
+          x: width / 2,
+          y: relayY,
+          symbol: 'roundRect',
+          symbolSize: [relayW, nodeH],
+          raw: relay,
           online,
-          d: `M ${cx.toFixed(1)} ${cy.toFixed(1)} C ${cx.toFixed(1)} ${midY.toFixed(1)}, ${x.toFixed(1)} ${midY.toFixed(1)}, ${x.toFixed(1)} ${y.toFixed(1)}`,
-          mx: Number(((cx + x) / 2).toFixed(1)),
-          my: Number(((cy + y + 6 * midY) / 8).toFixed(1))
+          titleText: this.relayNodeTitle,
+          subText: this.relayNodeSub || (relay.virtual_ip ? `组网 IP ${relay.virtual_ip}` : '中继服务器'),
+          metaText: `${online ? '在线' : '离线'} · 中继节点`,
+          itemStyle: {
+            color: online ? bgCard : bgOffline,
+            borderColor: online ? primaryBorder : borderLighter,
+            borderWidth: 1.5,
+            borderType: online ? 'solid' : 'dashed'
+          }
+        })
+      }
+      children.forEach((node, index) => {
+        const row = Math.floor(index / cols)
+        const col = index % cols
+        const itemsInRow = row === rows - 1 ? children.length - row * cols : cols
+        const rowWidth = itemsInRow * nodeW + (itemsInRow - 1) * gapX
+        const startX = (width - rowWidth) / 2 + nodeW / 2
+        const x = startX + col * (nodeW + gapX)
+        const y = childrenTopY + row * (nodeH + gapY)
+        const online = !!node.online
+        const isSelf = node.role === 'self'
+        const latency = this.formatLatency(this.displayLatency(node))
+        nodes.push({
+          name: `child-${index}`,
+          x,
+          y,
+          symbol: 'roundRect',
+          symbolSize: [nodeW, nodeH],
+          raw: node,
+          online,
+          titleText: node.hostname || node.ipv4 || '未知节点',
+          subText: node.ipv4 || node.ip || '—',
+          metaText: `${this.roleLabel(node.role)} · ${online ? '在线' : '离线'}${latency !== '—' ? ' · ' + latency : ''}`,
+          itemStyle: {
+            color: online ? bgCard : bgOffline,
+            borderColor: online ? (isSelf ? successBorder : primaryBorder) : borderLighter,
+            borderWidth: 1.5,
+            borderType: online ? 'solid' : 'dashed'
+          }
         })
       })
-      this.stageWidth = Math.round(stageRect.width)
-      this.stageHeight = Math.round(stageRect.height)
-      this.topologyLinks = links
+      const links = []
+      if (relay) {
+        children.forEach((node, index) => {
+          const online = this.relayOnline && !!node.online
+          links.push({
+            source: 'relay',
+            target: `child-${index}`,
+            raw: {
+              sourceName: this.relayNodeTitle,
+              targetName: node.hostname || node.ipv4 || '未知节点',
+              online
+            },
+            lineStyle: {
+              color: online ? primaryBorder : borderLighter,
+              width: 1.5,
+              type: online ? 'solid' : 'dashed',
+              curveness: 0.12
+            },
+            label: online
+              ? { show: false }
+              : {
+                show: true,
+                position: 'insideMiddle',
+                formatter: '✕',
+                color: dangerColor,
+                fontSize: 14,
+                fontWeight: 'bold',
+                lineHeight: 14,
+                padding: [4, 4],
+                borderRadius: 12,
+                backgroundColor: bgCard
+              }
+          })
+        })
+      }
+      const labelWidth = Math.max(120, nodeW - 18)
+      this._topologyChart.setOption({
+        animationDuration: 300,
+        tooltip: {
+          trigger: 'item',
+          confine: true,
+          backgroundColor: tooltipBg,
+          borderColor: borderLight,
+          textStyle: { color: text1, fontSize: 12 },
+          formatter: (params) => {
+            if (params.dataType === 'edge') {
+              const raw = (params.data && params.data.raw) || {}
+              return `${escapeHtml(raw.sourceName)} → ${escapeHtml(raw.targetName)}<br/>${raw.online ? '链路在线' : '链路离线'}`
+            }
+            const node = (params.data && params.data.raw) || {}
+            const lines = [`<b>${escapeHtml(params.data && params.data.titleText)}</b>`]
+            if (node.role === 'relay') {
+              if (node.ipv4 || node.ip) lines.push(`地址: ${escapeHtml(node.ipv4 || node.ip)}`)
+              if (node.virtual_ip) lines.push(`组网 IP: ${escapeHtml(node.virtual_ip)}`)
+              lines.push('角色: 中继节点')
+              lines.push(`状态: ${params.data && params.data.raw && this.relayOnline ? '在线' : '离线'}`)
+            } else {
+              if (node.ipv4 || node.ip) lines.push(`IPv4: ${escapeHtml(node.ipv4 || node.ip)}`)
+              lines.push(`角色: ${escapeHtml(this.roleLabel(node.role))}`)
+              lines.push(`状态: ${node.online ? '在线' : '离线'}`)
+              lines.push(`序列号: ${escapeHtml(node.serial || '—')}`)
+              lines.push(`子网代理: ${escapeHtml(node.proxy_cidrs || '—')}`)
+              lines.push(`链路时延: ${escapeHtml(this.formatLatency(this.displayLatency(node)))}`)
+            }
+            return lines.join('<br/>')
+          }
+        },
+        series: [{
+          type: 'graph',
+          layout: 'none',
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: 0,
+          roam: false,
+          symbol: 'roundRect',
+          edgeSymbol: ['none', 'none'],
+          label: {
+            show: true,
+            position: 'inside',
+            formatter: (params) => {
+              const d = params.data || {}
+              const titleStyle = d.online ? 'title' : 'offTitle'
+              const metaStyle = d.online ? 'meta' : 'offMeta'
+              const lines = [`{${titleStyle}|${clean(d.titleText)}}`]
+              if (d.subText) lines.push(`{sub|${clean(d.subText)}}`)
+              if (d.metaText) lines.push(`{${metaStyle}|${clean(d.metaText)}}`)
+              return lines.join('\n')
+            },
+            rich: {
+              title: { color: text1, fontSize: 13, fontWeight: 600, lineHeight: 19, width: labelWidth, align: 'center', overflow: 'truncate' },
+              offTitle: { color: text3, fontSize: 13, fontWeight: 600, lineHeight: 19, width: labelWidth, align: 'center', overflow: 'truncate' },
+              sub: { color: text3, fontSize: 11, lineHeight: 16, width: labelWidth, align: 'center', overflow: 'truncate' },
+              meta: { color: text2, fontSize: 11, lineHeight: 16, width: labelWidth, align: 'center', overflow: 'truncate' },
+              offMeta: { color: text3, fontSize: 11, lineHeight: 16, width: labelWidth, align: 'center', overflow: 'truncate' }
+            }
+          },
+          lineStyle: { color: primaryBorder, width: 1.5, opacity: 1 },
+          emphasis: { focus: 'adjacency', lineStyle: { width: 2 } },
+          data: nodes,
+          links
+        }]
+      }, { notMerge: true })
     },
     roleLabel(role) {
       if (role === 'self') return '本机节点'
@@ -902,6 +1020,11 @@ export default {
 
 .topology-body {
   padding: 0;
+}
+
+.topology-echart {
+  width: 100%;
+  min-height: 300px;
 }
 
 .topology-stage {

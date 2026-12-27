@@ -7,11 +7,11 @@
     </div>
 
     <div class="home-top-grid">
-      <section class="oui-section home-workmode">
-        <div class="oui-section-header">
+      <el-card class="home-workmode" shadow="never">
+        <template #header>
           <span class="oui-section-title">工作模式</span>
-        </div>
-        <div class="oui-section-body home-workmode-body">
+        </template>
+        <div class="home-workmode-body">
           <div class="oui-metric">
             <div class="home-workmode-value">{{ featuredWorkModeCard.value }}</div>
             <div class="oui-metric-meta">{{ featuredWorkModeCard.subtitle }}</div>
@@ -21,167 +21,218 @@
             <span class="home-workmode-foot-value">{{ featuredWorkModeCard.detail }}</span>
           </div>
         </div>
-      </section>
+      </el-card>
 
       <div class="home-services-grid">
-        <section v-for="card in primaryStatusCards" :key="card.key" class="oui-section home-service-card">
-          <fieldset class="home-service-box">
-            <legend class="home-service-card-title">{{ card.title }}</legend>
-            <div class="home-service-card-body">
-              <div class="home-service-card-status">
-                <span class="oui-status" :class="serviceStatusClass(card)">{{ card.value }}</span>
-              </div>
-              <div class="home-service-card-desc">{{ card.subtitle }}</div>
+        <el-card v-for="card in primaryStatusCards" :key="card.key" class="home-service-card" shadow="never">
+          <template #header>
+            <span class="home-service-card-title">{{ card.title }}</span>
+          </template>
+          <div class="home-service-card-body">
+            <div class="home-service-card-status">
+              <el-tag :type="serviceStatusClass(card)" size="small">{{ card.value }}</el-tag>
             </div>
-          </fieldset>
-        </section>
+            <div class="home-service-card-desc">{{ card.subtitle }}</div>
+          </div>
+        </el-card>
       </div>
     </div>
 
     <div class="home-bottom-grid">
-      <section class="oui-section home-resource">
-        <div class="oui-section-header">
+      <el-card class="home-resource" shadow="never">
+        <template #header>
           <span class="oui-section-title">系统资源</span>
-        </div>
-        <div class="oui-section-body">
-          <div class="home-resource-usage-list">
-            <div v-for="item in resourceUsageItems" :key="item.title" class="home-resource-usage-item">
-              <div class="home-resource-usage-label">{{ item.title }}</div>
-              <div class="home-resource-usage-value">{{ item.value }}</div>
-              <div class="home-resource-usage-sparkline">
-                <svg viewBox="0 0 96 30" preserveAspectRatio="none" aria-hidden="true">
-                  <rect x="0" y="0" width="96" height="30" rx="4" class="home-resource-sparkline-bg"/>
-                  <line x1="0" y1="26" x2="96" y2="26" class="home-resource-axis-line"/>
-                  <polyline
-                    :points="getUsageSparklinePoints(item.title)"
-                    fill="none"
-                    class="home-resource-curve-line"
-                    vector-effect="non-scaling-stroke"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
-              </div>
-            </div>
-          </div>
+        </template>
+        <el-table :data="resourceUsageItems" size="small">
+          <el-table-column prop="title" label="项目" min-width="90" />
+          <el-table-column prop="value" label="数值" min-width="90" />
+          <el-table-column label="趋势" min-width="120">
+            <template #default="{ row }">
+              <SparklineChart :values="usageHistory[row.title] || []" />
+            </template>
+          </el-table-column>
+        </el-table>
 
-          <div class="home-resource-info-list">
-            <div v-for="item in resourceInfoItems" :key="item.title" class="home-resource-info-item">
-              <span class="home-resource-info-title">{{ item.title }}</span>
-              <span class="home-resource-info-value">{{ item.value }}</span>
-            </div>
-          </div>
-        </div>
-      </section>
+        <el-table :data="resourceInfoItems" class="home-resource-info-table" size="small">
+          <el-table-column prop="title" label="项目" min-width="90" />
+          <el-table-column prop="value" label="信息" min-width="160" />
+        </el-table>
+      </el-card>
 
-      <section class="oui-section home-interface-panel">
-        <div class="oui-section-header">
-          <span class="oui-section-title">网络接口状态</span>
-          <span class="oui-muted">{{ interfaceSummaryText || '0 个接口' }}</span>
-        </div>
-        <div class="oui-section-body">
-          <div v-if="interfaceLoading" class="home-interface-loading">
-            <div
-              v-for="n in 3"
-              :key="'skel-' + n"
-              class="home-interface-skeleton"
-            >
-              <div class="home-interface-skeleton-row">
-                <div class="home-interface-skeleton-summary">
-                  <div class="home-interface-skeleton-name skeleton-bar" />
-                  <div class="home-interface-skeleton-ifname skeleton-bar skeleton-bar-short" />
-                </div>
-                <div class="home-interface-skeleton-fields">
-                  <div class="home-interface-skeleton-field skeleton-bar" />
-                  <div class="home-interface-skeleton-field skeleton-bar" />
-                  <div class="home-interface-skeleton-field skeleton-bar skeleton-bar-narrow" />
-                </div>
-                <div class="home-interface-skeleton-tag skeleton-bar skeleton-bar-tag" />
-              </div>
-            </div>
+      <el-card class="home-interface-panel" shadow="never">
+        <template #header>
+          <div class="home-interface-header">
+            <span class="oui-section-title">网络接口状态</span>
+            <span class="oui-muted">{{ interfaceSummaryText || '0 个接口' }}</span>
           </div>
-
-          <div v-else-if="interfaceStates.length" class="home-interface-list">
-            <div class="home-interface-head-row">
-              <div class="home-interface-summary home-interface-summary-head">接口</div>
-              <div class="home-interface-inline-fields home-interface-inline-fields-head">
-                <div
-                  v-for="field in interfaceFieldMeta"
-                  :key="`head-${field.key}`"
-                  class="home-interface-inline-field home-interface-inline-field-head"
-                >
-                  {{ field.label }}
+        </template>
+        <el-table
+          v-if="interfaceLoading || interfaceStates.length"
+          v-loading="interfaceLoading"
+          element-loading-text="加载中..."
+          :data="interfaceStates"
+          size="small"
+          style="width: 100%"
+        >
+          <el-table-column label="接口" min-width="120">
+            <template #default="{ row }">
+              <div class="home-interface-name">{{ row.name }}</div>
+              <div class="home-interface-ifname">{{ row.ifname }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column
+            v-for="field in interfaceFieldMeta"
+            :key="field.key"
+            :label="field.label"
+            min-width="110"
+          >
+            <template #default="{ row }">
+              <template v-if="field.items">
+                <div v-for="item in field.items" :key="item.key" class="home-interface-value-pair">
+                  <span class="home-interface-subvalue-label">{{ item.label }}</span>
+                  <span class="home-interface-value">{{ row[item.key] }}</span>
                 </div>
-              </div>
-              <div class="home-interface-status-head">状态</div>
-            </div>
-            <div
-              v-for="card in interfaceStates"
-              :key="card.key"
-              class="home-interface-card"
-            >
-              <div class="home-interface-row">
-                <div class="home-interface-summary">
-                  <div class="home-interface-name">{{ card.name }}</div>
-                  <div class="home-interface-ifname">{{ card.ifname }}</div>
-                </div>
-                <div class="home-interface-inline-fields">
-                  <div
-                    v-for="field in interfaceFieldMeta"
-                    :key="`${card.key}-${field.key}`"
-                    class="home-interface-inline-field"
-                    :class="{ 'is-grouped': field.items }"
-                  >
-                    <template v-if="field.items">
-                      <div
-                        v-for="item in field.items"
-                        :key="`${card.key}-${field.key}-${item.key}`"
-                        class="home-interface-value-pair"
-                      >
-                        <span class="home-interface-subvalue-label">{{ item.label }}</span>
-                        <span class="home-interface-value">{{ card[item.key] }}</span>
-                      </div>
-                    </template>
-                    <span v-else class="home-interface-value">{{ card[field.key] }}</span>
-                  </div>
-                </div>
-                <el-tag
-                  class="home-interface-status-tag"
-                  :type="card.statusTagType || (card.online ? 'success' : 'danger')"
-                >
-                  {{ card.statusText || (card.online ? '在线' : '离线') }}
-                </el-tag>
-              </div>
-            </div>
-          </div>
-          <el-empty v-else description="暂无数据" />
-        </div>
-      </section>
+              </template>
+              <span v-else class="home-interface-value">{{ row[field.key] }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="110">
+            <template #default="{ row }">
+              <el-tag :type="row.statusTagType || (row.online ? 'success' : 'danger')" size="small">
+                {{ row.statusText || (row.online ? '在线' : '离线') }}
+              </el-tag>
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-empty v-else description="暂无数据" />
+      </el-card>
     </div>
 
-    <section class="oui-section home-announcements">
-      <div class="oui-section-header">
-        <span class="oui-section-title">服务器公告</span>
-        <span class="oui-muted">{{ announcements.length }}</span>
-      </div>
-      <div class="oui-section-body">
-        <ul v-if="announcements.length" class="home-announcement-list">
-          <li
-            v-for="item in announcements"
-            :key="item.id || (item.created_at + '-' + item.content)"
-            class="home-announcement-item"
-          >
-            <span class="home-announcement-time">{{ formatAnnouncementTime(item.created_at) }}</span>
-            <span class="home-announcement-content">{{ item.content }}</span>
-          </li>
-        </ul>
-        <div v-else class="home-announcement-empty">暂无公告</div>
-      </div>
-    </section>
+    <el-card class="home-announcements" shadow="never">
+      <template #header>
+        <div class="home-announcements-header">
+          <span class="oui-section-title">服务器公告</span>
+          <span class="oui-muted">{{ announcements.length }}</span>
+        </div>
+      </template>
+      <el-table
+        v-if="announcements.length"
+        :data="announcements"
+        class="home-announcement-list"
+        size="small"
+      >
+        <el-table-column label="时间" width="160">
+          <template #default="{ row }">
+            <span class="home-announcement-time">{{ formatAnnouncementTime(row.created_at) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="content" label="内容" min-width="200" />
+      </el-table>
+      <el-empty v-else description="暂无公告" :image-size="60" />
+    </el-card>
   </div>
 </template>
 
 <script>
+import { h, ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import * as echarts from 'echarts/core'
+import { LineChart } from 'echarts/charts'
+import { GridComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+
+echarts.use([LineChart, GridComponent, CanvasRenderer])
+
+const MAX_USAGE_SAMPLES = 50
+
+function cssVarColor(name, fallback) {
+  if (typeof window === 'undefined')
+    return fallback
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return value || fallback
+}
+
+// 资源趋势缩略图(基于 ECharts LineChart)
+const SparklineChart = {
+  name: 'SparklineChart',
+  props: {
+    values: {
+      type: Array,
+      default: () => []
+    }
+  },
+  setup(props) {
+    const el = ref(null)
+    let chart = null
+    let observer = null
+
+    const render = () => {
+      if (!chart)
+        return
+      const src = Array.isArray(props.values) ? props.values : []
+      const recent = src.slice(-MAX_USAGE_SAMPLES)
+      const rawMin = recent.length ? Math.min(...recent) : 0
+      const rawMax = recent.length ? Math.max(...recent) : 100
+      const padding = Math.max(2, (rawMax - rawMin) * 0.2)
+      const min = Math.max(0, rawMin - padding)
+      const max = Math.min(100, rawMax + padding)
+      const emptyCount = Math.max(0, MAX_USAGE_SAMPLES - recent.length)
+      const data = new Array(emptyCount).fill(null).concat(recent)
+      const color = cssVarColor('--el-color-primary', '#1f4e79')
+      chart.setOption({
+        animation: false,
+        grid: { left: 2, right: 2, top: 4, bottom: 4 },
+        xAxis: {
+          type: 'category',
+          show: false,
+          boundaryGap: false,
+          data: Array.from({ length: MAX_USAGE_SAMPLES }, (_, i) => i)
+        },
+        yAxis: {
+          type: 'value',
+          show: false,
+          min,
+          max: max - min > 0 ? max : min + 1
+        },
+        series: [{
+          type: 'line',
+          data,
+          smooth: 0.3,
+          symbol: 'none',
+          connectNulls: false,
+          lineStyle: { color, width: 1.5 },
+          areaStyle: { color, opacity: 0.12 }
+        }]
+      }, { notMerge: true })
+    }
+
+    onMounted(() => {
+      if (!el.value)
+        return
+      chart = echarts.init(el.value)
+      render()
+      if (typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(() => chart && chart.resize())
+        observer.observe(el.value)
+      }
+    })
+
+    watch(() => props.values, render, { deep: true })
+
+    onBeforeUnmount(() => {
+      if (observer) {
+        observer.disconnect()
+        observer = null
+      }
+      if (chart) {
+        chart.dispose()
+        chart = null
+      }
+    })
+
+    return () => h('div', { ref: el, class: 'home-resource-usage-sparkline' })
+  }
+}
+
 const WORK_MODE_META = {
   single: {
     label: '单卡模式',
@@ -244,6 +295,9 @@ const INTERFACE_FIELD_META = [
 ]
 
 export default {
+  components: {
+    SparklineChart
+  },
   data() {
     return {
       cpuTimes: [],
@@ -541,13 +595,13 @@ export default {
       const value = String(card.value || '')
 
       if (/异常|失败|未启动|未运行|不可达|离线|错误|认证|证书/.test(value))
-        return 'is-danger'
+        return 'danger'
       if (/检测中|等待|连接中|无网络|未连接/.test(value))
-        return 'is-warning'
+        return 'warning'
       if (/已连接|正常|运行|在线/.test(value))
-        return 'is-success'
+        return 'success'
 
-      return ''
+      return 'info'
     },
     parseRpcResult(result) {
       if (typeof result === 'string') {
@@ -1009,42 +1063,7 @@ export default {
           arr.shift()
       })
     },
-    getUsageMaxSamples() {
-      return 50
-    },
-    // 生成资源使用sparkline曲线点坐标
-    getUsageSparklinePoints(title) {
-      const arr = this.usageHistory[title]
-      if (!arr || arr.length < 2)
-        return ''
-      const range = this.getUsageSparklineRange(title)
-      const startX = 0
-      const endX = 96
-      const topY = 4
-      const bottomY = 26
-      const width = endX - startX
-      const height = bottomY - topY
-      const maxSamples = this.getUsageMaxSamples()
-      const stepX = width / Math.max(1, maxSamples - 1)
-      const offset = maxSamples - arr.length
-      return arr.map((v, i) => {
-        const x = startX + (offset + i) * stepX
-        const y = bottomY - ((v - range.min) / (range.range || 1)) * height
-        return `${x.toFixed(1)},${y.toFixed(1)}`
-      }).join(' ')
-    },
-    // 获取sparkline范围（用于坐标轴标注）
-    getUsageSparklineRange(title) {
-      const arr = this.usageHistory[title]
-      if (!arr || arr.length === 0)
-        return { min: 0, max: 100, range: 100 }
-      const rawMin = Math.min(...arr)
-      const rawMax = Math.max(...arr)
-      const padding = Math.max(2, (rawMax - rawMin) * 0.2)
-      const min = Math.max(0, rawMin - padding)
-      const max = Math.min(100, rawMax + padding)
-      return { min, max, range: max - min || 1 }
-    }
+    // 资源趋势缩略图由 SparklineChart 组件(基于 ECharts)渲染
   },
   created() {
     this.$timer.create('homeGetCpuTimes', this.getCpuTimes, { repeat: true, immediate: true, time: 3000 })
@@ -1252,10 +1271,8 @@ export default {
   overflow-wrap: anywhere;
 }
 
-.home-resource-usage-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oui-space-4);
+.home-resource-info-table {
+  margin-top: var(--oui-space-4);
 }
 
 .home-resource-usage-item {
@@ -1278,27 +1295,12 @@ export default {
 }
 
 .home-resource-usage-sparkline {
-  grid-column: 1 / -1;
-}
-
-.home-resource-usage-sparkline svg {
   display: block;
   width: 100%;
   height: 30px;
-}
-
-.home-resource-sparkline-bg {
-  fill: var(--el-fill-color-lighter);
-}
-
-.home-resource-axis-line {
-  stroke: var(--el-border-color);
-  stroke-width: 1;
-}
-
-.home-resource-curve-line {
-  stroke: var(--el-color-primary);
-  stroke-width: 1.5;
+  overflow: hidden;
+  border-radius: var(--oui-radius-sm);
+  background: var(--el-fill-color-lighter);
 }
 
 .home-resource-info-list {
@@ -1543,6 +1545,13 @@ export default {
     grid-row: 2;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+.home-announcements-header,
+.home-interface-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oui-space-3);
 }
 </style>
 

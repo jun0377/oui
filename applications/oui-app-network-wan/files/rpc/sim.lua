@@ -1520,19 +1520,6 @@ local function isModulePresent(ifname)
     return out:match('1') ~= nil
 end
 
--- SIM 卡是否明确不在位/未识别(以 tracker-sim 写入的状态文件为准)
-local function isSimAbsent(ifname)
-    local status = getRealTimeStatusSim(ifname) or ''
-    local lower = string.lower(status)
-    if status ~= '' and (string.find(lower, 'not inserted', 1, true) or string.find(lower, 'sim removed', 1, true)) then
-        return true
-    end
-    if status == '' then
-        return false
-    end
-    return (getSimICCID(ifname) or '') == ''
-end
-
 -- 更改配置
 function M.changeSimSettings(params)
 
@@ -1609,23 +1596,15 @@ function M.changeSimSettings(params)
         return { code = -1, msg = 'detectionHosts write failed' }
     end
 
-    -- 预检模组与SIM卡, 让失败原因可以立即返回
-    if lockRelated then
-        local precheckError = nil
-        if not isModulePresent(ifname) then
-            precheckError = '模组不存在'
-        elseif isSimAbsent(ifname) then
-            precheckError = '无SIM卡'
-        end
-        if precheckError then
-            writeLockApplyResult(ifname, {
-                timestamp = os.time(),
-                ok = false,
-                error = precheckError,
-                detail = precheckError,
-                rat = 'both'
-            })
-        end
+    -- 预检模组在位, 让失败原因可以立即返回; 未插卡不影响锁频/解锁AT指令下发, 不在这里拦截
+    if lockRelated and not isModulePresent(ifname) then
+        writeLockApplyResult(ifname, {
+            timestamp = os.time(),
+            ok = false,
+            error = '模组不存在',
+            detail = '模组不存在',
+            rat = 'both'
+        })
     end
 
     -- 触发拨号, 由 ncm/tracker 异步应用锁配置

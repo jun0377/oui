@@ -64,7 +64,8 @@ export default defineConfig(({ mode }) => {
 
   return {
     define: {
-      __MENUS__: menus
+      __MENUS__: menus,
+      'process.env.NODE_ENV': JSON.stringify(mode === 'development' ? 'development' : 'production')
     },
     resolve: {
       preserveSymlinks: true
@@ -87,15 +88,15 @@ export default defineConfig(({ mode }) => {
       host: '0.0.0.0',
       proxy: {
         '/oui-rpc': {
-          target: 'http://192.168.16.38',
+          target: 'http://192.168.16.42',
           secure: false
         },
         '/oui-upload': {
-          target: 'http://192.168.16.38',
+          target: 'http://192.168.16.42',
           secure: false
         },
         '/oui-download': {
-          target: 'http://192.168.16.38',
+          target: 'http://192.168.16.42',
           secure: false
         }
       }

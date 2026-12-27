@@ -64,36 +64,25 @@
           <span class="oui-muted">每 3 秒刷新</span>
         </div>
         <div class="oui-section-body">
-          <div class="wan-status-list">
-            <div class="wan-status-row">
-              <span class="wan-status-label">状态</span>
-              <span class="oui-status" :class="statusStateClass">{{ status.interface.status }}</span>
-            </div>
-            <div class="wan-status-row">
-              <span class="wan-status-label">IP</span>
-              <span class="wan-status-value oui-mono">{{ status.interface.ip }}</span>
-            </div>
-            <div class="wan-status-row">
-              <span class="wan-status-label">掩码</span>
-              <span class="wan-status-value oui-mono">{{ status.interface.mask }}</span>
-            </div>
-            <div class="wan-status-row">
-              <span class="wan-status-label">网关</span>
-              <span class="wan-status-value oui-mono">{{ status.interface.gateway }}</span>
-            </div>
-            <div class="wan-status-row">
-              <span class="wan-status-label">MAC</span>
-              <span class="wan-status-value oui-mono">{{ status.interface.mac }}</span>
-            </div>
-            <div class="wan-status-row">
-              <span class="wan-status-label">接收流量</span>
-              <span class="wan-status-value">{{ formatBytes(status.interface.rxBytes) }}</span>
-            </div>
-            <div class="wan-status-row">
-              <span class="wan-status-label">发送流量</span>
-              <span class="wan-status-value">{{ formatBytes(status.interface.txBytes) }}</span>
-            </div>
-          </div>
+          <el-descriptions :column="1" border size="small" class="wan-status-list">
+            <el-descriptions-item label="状态">
+              <el-tag size="small" :type="statusStateClass || 'info'">{{ status.interface.status }}</el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item label="IP">
+              <span class="oui-mono">{{ status.interface.ip }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="掩码">
+              <span class="oui-mono">{{ status.interface.mask }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="网关">
+              <span class="oui-mono">{{ status.interface.gateway }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="MAC">
+              <span class="oui-mono">{{ status.interface.mac }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="接收流量">{{ formatBytes(status.interface.rxBytes) }}</el-descriptions-item>
+            <el-descriptions-item label="发送流量">{{ formatBytes(status.interface.txBytes) }}</el-descriptions-item>
+          </el-descriptions>
         </div>
       </section>
     </div>
@@ -148,8 +137,8 @@ export default {
       if (!value || value === '-')
         return ''
       if (value === '正常' || value === 'up' || value === 'online' || value === 'connected')
-        return 'is-success'
-      return 'is-warning'
+        return 'success'
+      return 'warning'
     }
   },
   watch: {
@@ -478,9 +467,7 @@ export default {
 }
 
 .wan-status-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oui-space-2);
+  width: 100%;
 }
 
 .wan-status-row {
