@@ -206,29 +206,51 @@ function M.setBalanceWeight(params)
     return 0
 end
 
+-- 将 mwan3 接口 id 按 mmx_mask 位映射为 conntrack mark 值（与 lib/mwan3 中 mwan3_id2mask 一致）
+local function mwan3_id_to_mask(id, mask)
+    local bit_val = 0
+    local result = 0
+    for bit = 0, 31 do
+        if ((mask >> bit) & 1) == 1 then
+            if ((id >> bit_val) & 1) == 1 then
+                result = result | (1 << bit)
+            end
+            bit_val = bit_val + 1
+        end
+    end
+    return result
+end
+
+-- 读取 /etc/config/mwan3 接口顺序并生成 mark -> 链路名 映射
+local function get_mwan3_channel_marks()
+    local c = uci.cursor()
+    local mask_str = tostring(c:get('mwan3', 'globals', 'mmx_mask') or '0x3F00')
+    local mmx_mask = tonumber(mask_str:gsub('^0[xX]', ''), 16) or 0x3F00
+    local marks = {}
+    local mark_count = 0
+    local id = 0
+
+    c:foreach('mwan3', 'interface', function(section)
+        local name = section['.name'] or section.name
+        if name and tostring(name) ~= '' then
+            id = id + 1
+            local mark = mwan3_id_to_mask(id, mmx_mask)
+            if mark ~= 0 and marks[mark] == nil then
+                marks[mark] = tostring(name)
+                mark_count = mark_count + 1
+            end
+        end
+    end)
+
+    log.info('getIfContrackCnt: mwan3 mmx_mask=', string.format('0x%x', mmx_mask), ' marks=', mark_count)
+    return mmx_mask, marks
+end
+
 -- 获取某个网口上的连接数以及总连接数
 function M.getIfContrackCnt(params)
     if not params then
         log.warn('getIfContrackCnt: params is nil')
         return 0
-    end
-
-    local ubus_conn = nil
-    local channel_ip = {}
-
-    local function get_channel_ipv4(channel)
-        if not ubus_conn or not channel then
-            return nil
-        end
-        local status = ubus_conn:call('network.interface.' .. tostring(channel), 'status', {})
-        if not status or type(status) ~= 'table' then
-            return nil
-        end
-        local ipv4 = status['ipv4-address'] or status["ipv4-address"]
-        if type(ipv4) == 'table' and ipv4[1] and ipv4[1].address then
-            return tostring(ipv4[1].address)
-        end
-        return nil
     end
 
     local channels = nil
@@ -245,101 +267,133 @@ function M.getIfContrackCnt(params)
 
     log.info('getIfContrackCnt channels:', table.concat(channels, ','))
 
-    ubus_conn = ubus.connect()
-    if ubus_conn then
-        for _, channel in ipairs(channels) do
-            if channel and tostring(channel) ~= '' then
-                local ip = get_channel_ipv4(channel)
-                if ip and ip ~= '' then
-                    channel_ip[tostring(channel)] = ip
+    local requested = {}
+    local requested_order = {}
+    local by_channel = {}
+    for _, channel in ipairs(channels) do
+        local name = tostring(channel)
+        if name ~= '' then
+            if not requested[name] then
+                requested[name] = true
+                requested_order[#requested_order + 1] = name
+            end
+            by_channel[name] = 0
+        end
+    end
+
+    -- 优先按 mwan3 conntrack mark 归属链路，避免接口 IP 配置与实际地址不一致导致漏算/误算
+    local mmx_mask, mark_to_channel = get_mwan3_channel_marks()
+    local mark_to_requested = {}
+    local use_mark = false
+    for mark, name in pairs(mark_to_channel) do
+        if requested[name] then
+            mark_to_requested[mark] = name
+            use_mark = true
+        end
+    end
+
+    -- 缺少 mwan3 配置时回退到按接口 IPv4 匹配
+    local ip_to_channels = {}
+    if not use_mark then
+        local ubus_conn = ubus.connect()
+        local channel_ip = {}
+        if ubus_conn then
+            for _, name in ipairs(requested_order) do
+                local ok, status = pcall(ubus_conn.call, ubus_conn, 'network.interface.' .. name, 'status', {})
+                if ok and status and type(status) == 'table' then
+                    local ipv4 = status['ipv4-address']
+                    if type(ipv4) == 'table' and ipv4[1] and ipv4[1].address then
+                        channel_ip[name] = tostring(ipv4[1].address)
+                    end
                 end
             end
+            ubus_conn:close()
         end
-        ubus_conn:close()
+        for name, ip in pairs(channel_ip) do
+            if not ip_to_channels[ip] then
+                ip_to_channels[ip] = { name }
+            else
+                ip_to_channels[ip][#ip_to_channels[ip] + 1] = name
+            end
+        end
     end
 
     local file = io.open('/proc/net/nf_conntrack', 'r')
     if not file then
         if type(params.channels) == 'table' then
-            return { total = 0, by_channel = {} }
+            return { total = 0, all_total = 0, others = 0, by_channel = {} }
         end
         return 0
     end
 
-    local ip_to_channels = {}
-    for channel, ip in pairs(channel_ip) do
-        if not ip_to_channels[ip] then
-            ip_to_channels[ip] = { channel }
-        else
-            ip_to_channels[ip][#ip_to_channels[ip] + 1] = channel
-        end
-    end
-
     local all_total = 0
-    local by_channel = {}
-    for _, channel in ipairs(channels) do
-        by_channel[tostring(channel)] = 0
-    end
 
     for line in file:lines() do
         -- 排除异常连接
         if line:find('%[UNREPLIED%]') then
             goto continue
         end
-        -- 排除DNS: 路由器自身DNS查询,非用户业务流量
-        -- if line:find('dport=53') then
-        --     goto continue
-        -- end
         -- 排除ping: 链路健康检测icmp,非用户业务流量
         if line:find('icmp') then
             goto continue
         end
 
         all_total = all_total + 1
-        local touched = {}
-        for ip in line:gmatch('src=([%d%.]+)') do
-            if ip_to_channels[ip] then
-                for _, channel in ipairs(ip_to_channels[ip]) do
-                    touched[channel] = true
+
+        if use_mark then
+            local mark_value = tonumber(line:match('mark=(%d+)') or '') or 0
+            local channel = mark_to_requested[mark_value & mmx_mask]
+            if channel then
+                by_channel[channel] = (by_channel[channel] or 0) + 1
+            end
+        else
+            local touched = {}
+            for ip in line:gmatch('src=([%d%.]+)') do
+                if ip_to_channels[ip] then
+                    for _, channel in ipairs(ip_to_channels[ip]) do
+                        touched[channel] = true
+                    end
                 end
             end
-        end
-        for ip in line:gmatch('dst=([%d%.]+)') do
-            if ip_to_channels[ip] then
-                for _, channel in ipairs(ip_to_channels[ip]) do
-                    touched[channel] = true
+            for ip in line:gmatch('dst=([%d%.]+)') do
+                if ip_to_channels[ip] then
+                    for _, channel in ipairs(ip_to_channels[ip]) do
+                        touched[channel] = true
+                    end
                 end
             end
-        end
-        for channel, _ in pairs(touched) do
-            by_channel[channel] = (by_channel[channel] or 0) + 1
+            for channel, _ in pairs(touched) do
+                by_channel[channel] = (by_channel[channel] or 0) + 1
+            end
         end
         ::continue::
     end
 
     file:close()
 
-    if type(params.channels) == 'table' then
-        local selected_total = 0
-        for _, channel in ipairs(channels) do
-            selected_total = selected_total + (tonumber(by_channel[tostring(channel)] or 0) or 0)
-        end
+    local selected_total = 0
+    for _, channel in ipairs(requested_order) do
+        selected_total = selected_total + (tonumber(by_channel[channel] or 0) or 0)
+    end
 
+    if type(params.channels) == 'table' then
         local others = all_total - selected_total
         if others < 0 then
             others = 0
         end
 
         local detail = {}
-        for _, channel in ipairs(channels) do
-            detail[#detail + 1] = tostring(channel) .. '=' .. tostring(by_channel[tostring(channel)] or 0)
+        for _, channel in ipairs(requested_order) do
+            detail[#detail + 1] = channel .. '=' .. tostring(by_channel[channel] or 0)
         end
-        log.info('getIfContrackCnt result: total=', selected_total, ' all_total=', all_total, ' others=', others, ' detail=', table.concat(detail, ','))
+        log.info('getIfContrackCnt result: mode=', use_mark and 'mark' or 'ip', ' total=', selected_total,
+            ' all_total=', all_total, ' others=', others, ' detail=', table.concat(detail, ','))
         return { total = selected_total, all_total = all_total, others = others, by_channel = by_channel }
     end
 
     local single = tostring(params.channel or channels[1])
-    log.info('getIfContrackCnt result: channel=', single, ' count=', tonumber(by_channel[single] or 0) or 0)
+    log.info('getIfContrackCnt result: mode=', use_mark and 'mark' or 'ip', ' channel=', single,
+        ' count=', tonumber(by_channel[single] or 0) or 0)
     return tonumber(by_channel[single] or 0) or 0
 end
 

@@ -1062,7 +1062,7 @@ export default {
         if (arr.length > 50)
           arr.shift()
       })
-    },
+    }
     // 资源趋势缩略图由 SparklineChart 组件(基于 ECharts)渲染
   },
   created() {
