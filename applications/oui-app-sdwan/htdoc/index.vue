@@ -64,7 +64,23 @@
                 class="topology-empty"
                 :description="'未获取到组网节点：' + (overview.running ? '尚未发现可用的中继节点或路由' : '组网核心程序未运行')"
               />
-              <div v-else ref="topologyChartEl" class="topology-echart" :style="{ height: topologyChartHeight + 'px' }"></div>
+              <div v-else class="topology-chart-wrap">
+                <svg
+                  v-if="topologyLinks.length"
+                  class="topology-link-layer"
+                  :viewBox="`0 0 ${topologyChartWidth} ${topologyChartHeight}`"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    v-for="link in topologyLinks"
+                    :key="link.key"
+                    :d="link.d"
+                    class="link-dash"
+                  />
+                </svg>
+                <div ref="topologyChartEl" class="topology-echart" :style="{ height: topologyChartHeight + 'px' }"></div>
+              </div>
             </div>
           </section>
         </div>
@@ -222,6 +238,8 @@ export default {
       overview: emptyOverview(),
       settings: emptySettings(),
       topologyChartHeight: 330,
+      topologyChartWidth: 0,
+      topologyLinks: [],
       refreshTimer: null,
       settingsTimer: null,
       resizeObserver: null,
@@ -553,6 +571,7 @@ export default {
         this._topologyChart = null
       }
       this._topologyChartEl = null
+      this.topologyLinks = []
     },
     renderTopologyChart() {
       const el = this.$refs.topologyChartEl
@@ -582,6 +601,8 @@ export default {
         ? childrenTopY + (rows - 1) * (nodeH + gapY) + nodeH / 2
         : relayY + nodeH / 2
       const chartHeight = Math.max(300, Math.ceil(contentBottom + topPad))
+      if (this.topologyChartWidth !== width)
+        this.topologyChartWidth = width
       if (this.topologyChartHeight !== chartHeight)
         this.topologyChartHeight = chartHeight
       el.style.height = `${chartHeight}px`
@@ -631,6 +652,7 @@ export default {
           }
         })
       }
+      const childPositions = []
       children.forEach((node, index) => {
         const row = Math.floor(index / cols)
         const col = index % cols
@@ -640,6 +662,7 @@ export default {
         const x = startX + col * (nodeW + gapX)
         const y = childrenTopY + row * (nodeH + gapY)
         const online = !!node.online
+        childPositions.push({ x, y, online })
         const isSelf = node.role === 'self'
         const latency = this.formatLatency(this.displayLatency(node))
         nodes.push({
@@ -661,6 +684,27 @@ export default {
           }
         })
       })
+      // 在线链路用外层 SVG 绘制动态虚线: 从中继卡片底部到节点卡片顶部的平滑曲线
+      const linkPaths = []
+      if (relay) {
+        const x1 = width / 2
+        const y1 = relayY + nodeH / 2
+        childPositions.forEach((pos, index) => {
+          if (!this.relayOnline || !pos.online)
+            return
+          const x2 = pos.x
+          const y2 = pos.y - nodeH / 2
+          if (y2 <= y1)
+            return
+          const bend = (y2 - y1) * 0.45
+          linkPaths.push({
+            key: `link-${index}`,
+            d: `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${(y1 + bend).toFixed(1)}, ${x2.toFixed(1)} ${(y2 - bend).toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`
+          })
+        })
+      }
+      this.topologyLinks = linkPaths
+
       const links = []
       if (relay) {
         children.forEach((node, index) => {
@@ -677,7 +721,9 @@ export default {
               color: online ? primaryBorder : borderLighter,
               width: 1.5,
               type: online ? 'solid' : 'dashed',
-              curveness: 0.12
+              curveness: 0.12,
+              // 在线链路改由外层 SVG 绘制动态虚线, 画布中保留透明链路以维持链路 tooltip
+              opacity: online ? 0 : 1
             },
             label: online
               ? { show: false }
@@ -1022,9 +1068,52 @@ export default {
   padding: 0;
 }
 
+.topology-chart-wrap {
+  position: relative;
+  width: 100%;
+}
+
 .topology-echart {
+  position: relative;
+  z-index: 1;
   width: 100%;
   min-height: 300px;
+}
+
+/* 在线链路: 位于画布下方的 SVG 叠加层, 由透明的画布露出动态虚线, 节点卡片仍可遮挡链路 */
+.topology-link-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.topology-link-layer .link-dash {
+  fill: none;
+  stroke: var(--el-color-primary-light-3);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-dasharray: 6 5;
+  animation: topology-link-flow 0.9s linear infinite;
+}
+
+@keyframes topology-link-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+
+  to {
+    stroke-dashoffset: -11;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topology-link-layer .link-dash {
+    animation: none;
+  }
 }
 
 .topology-stage {
