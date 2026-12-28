@@ -36,6 +36,7 @@
                   <el-table-column label="名称" min-width="110">
                     <template #default="{ row }">
                       <span class="wan-cell wan-cell-name" :title="row.wan.settings.alias">{{ row.wan.settings.alias }}</span>
+                      <span v-if="row.wan.smsUnread" class="sms-new-tag" title="有新短信">新短信</span>
                     </template>
                   </el-table-column>
                   <el-table-column :label="$t('Operator')" min-width="110">
@@ -910,6 +911,8 @@ export default {
           // 使能标志(取UCI配置): 状态列据此优先显示"已禁用", 随轮询同步以免开关链路后状态滞后
           if (data.enable !== undefined && data.enable !== null)
             link.settings.enable = data.enable === true || data.enable === 'true' || data.enable === '1' || data.enable === 1
+          if (data.smsUnread !== undefined && data.smsUnread !== null)
+            link.smsUnread = Number(data.smsUnread) || 0
 
           // 拔卡/未插卡时清除SIM相关展示字段, 避免残留的运营商/频段/信号/小区信息
           if (!data.iccid)
@@ -2038,6 +2041,22 @@ export default {
 .wan-cell-name {
   color: var(--oui-text-1);
   font-weight: 500;
+}
+
+.sms-new-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  vertical-align: middle;
+  white-space: nowrap;
 }
 
 .wan-signal-cell {

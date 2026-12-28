@@ -20,6 +20,30 @@ local function exec(command)
     return data
 end
 
+-- 读取 /opt/sim/<ifname>/sms.json 中未读短信数量(用于首页网络接口状态提示)
+local function getSmsUnreadCount(ifname)
+    local f = io.open(string.format('/opt/sim/%s/sms.json', ifname), 'r')
+    if not f then
+        return 0
+    end
+    local raw = f:read('*a')
+    f:close()
+    if not raw or raw == '' then
+        return 0
+    end
+    local ok, data = pcall(cjson.decode, raw)
+    if not ok or type(data) ~= 'table' or type(data.messages) ~= 'table' then
+        return 0
+    end
+    local count = 0
+    for _, item in ipairs(data.messages) do
+        if type(item) == 'table' and item.read == false then
+            count = count + 1
+        end
+    end
+    return count
+end
+
 -- 获取VPN隧道设备名: mqvpn 由 mqvpn.interface.tun_name 决定(默认 mqvpn0), 其它后端用 network.omrvpn.device(默认 tun0)
 local function getTunnelDevice()
     local c = uci.cursor()
@@ -607,7 +631,8 @@ local function collect_sim_link(name)
         settings = settings,
         product = product,
         simStatus = simStatus,
-        status = runtime
+        status = runtime,
+        smsUnread = getSmsUnreadCount(name)
     }
 end
 

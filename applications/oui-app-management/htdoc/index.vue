@@ -18,7 +18,6 @@
               </div>
               <div class="oui-section-body">
                 <div class="oui-metric">
-                  <div class="oui-metric-label">{{ $t('服务器IP') }}</div>
                   <div class="oui-metric-value mgmt-address oui-mono">{{ overview.serverAddr || '--' }}</div>
                 </div>
               </div>
@@ -29,11 +28,11 @@
                 <span class="oui-section-title">{{ $t('连接状态') }}</span>
               </div>
               <div class="oui-section-body">
-                <div class="oui-metric">
-                  <el-tag :type="statusInfo.className || 'info'">{{ statusInfo.label }}</el-tag>
-                  <div class="oui-metric-meta">
+                <div class="mgmt-status-line">
+                  <el-tag :type="statusInfo.className || 'info'" effect="light" round class="mgmt-status-tag">{{ statusInfo.label }}</el-tag>
+                  <span class="oui-metric-meta">
                     {{ $t('上报状态') }}: {{ overview.reporting ? $t('上报中') : $t('未上报') }}
-                  </div>
+                  </span>
                 </div>
               </div>
             </section>
@@ -142,7 +141,7 @@
               </div>
 
               <!-- for="" 让 Element 用 div 渲染标签, 避免 label[for] 指向 radio-group 容器 -->
-              <el-form-item :label="$t('数据上报')" for="">
+              <el-form-item :label="$t('数据上报间隔')" for="">
                 <el-radio-group v-model="reportChoice">
                   <el-radio-button :value="0" class="mgmt-off">{{ $t('不上报') }}</el-radio-button>
                   <el-radio-button v-for="opt in intervalOptions" :key="opt" :value="opt">
@@ -537,6 +536,18 @@ export default {
   white-space: nowrap;
 }
 
+.mgmt-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oui-space-3);
+  min-width: 0;
+}
+
+.mgmt-status-tag {
+  flex: 0 0 auto;
+}
+
 .oui-status.is-warning {
   color: var(--el-color-warning);
 }
@@ -665,19 +676,7 @@ export default {
   width: 100%;
 }
 
-/* “不上报”选项使用淡红色背景, 与正常上报区分 */
-.mgmt-off :deep(.el-radio-button__inner) {
-  background: var(--el-color-danger-light-9);
-  border-color: var(--el-color-danger-light-5);
-  color: var(--el-color-danger);
-}
-
-.mgmt-off.is-active :deep(.el-radio-button__inner) {
-  background: var(--el-color-danger-light-8);
-  border-color: var(--el-color-danger);
-  color: var(--el-color-danger);
-  box-shadow: -1px 0 0 0 var(--el-color-danger);
-}
+/* “不上报”选项未选中时与普通选项一致, 仅选中时显示红色(样式见下方全局样式块) */
 
 /* ---- 响应式 ---- */
 @media (max-width: 768px) {
@@ -689,6 +688,16 @@ export default {
   .log-level {
     width: auto;
   }
+}
+</style>
+
+<style>
+/* “不上报”选项仅选中时显示红色, 未选中时与普通选项一致 */
+.mgmt-settings-form .el-radio-button.mgmt-off.is-active .el-radio-button__inner {
+  background: var(--el-color-danger-light-8);
+  border-color: var(--el-color-danger);
+  color: var(--el-color-danger);
+  box-shadow: -1px 0 0 0 var(--el-color-danger);
 }
 </style>
 

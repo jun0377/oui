@@ -43,7 +43,7 @@
         <template #header>
           <span class="oui-section-title">系统资源</span>
         </template>
-        <el-table :data="resourceUsageItems" size="small">
+        <el-table :data="resourceUsageItems" size="small" :show-header="false">
           <el-table-column prop="title" label="项目" min-width="90" />
           <el-table-column prop="value" label="数值" min-width="90" />
           <el-table-column label="趋势" min-width="120">
@@ -53,7 +53,7 @@
           </el-table-column>
         </el-table>
 
-        <el-table :data="resourceInfoItems" class="home-resource-info-table" size="small">
+        <el-table :data="resourceInfoItems" class="home-resource-info-table" size="small" :show-header="false">
           <el-table-column prop="title" label="项目" min-width="90" />
           <el-table-column prop="value" label="信息" min-width="160" />
         </el-table>
@@ -63,7 +63,6 @@
         <template #header>
           <div class="home-interface-header">
             <span class="oui-section-title">网络接口状态</span>
-            <span class="oui-muted">{{ interfaceSummaryText || '0 个接口' }}</span>
           </div>
         </template>
         <el-table
@@ -76,7 +75,10 @@
         >
           <el-table-column label="接口" min-width="120">
             <template #default="{ row }">
-              <div class="home-interface-name">{{ row.name }}</div>
+              <div class="home-interface-name-row">
+                <span class="home-interface-name">{{ row.name }}</span>
+                <span v-if="row.smsUnread" class="sms-new-tag" title="有新短信">新短信</span>
+              </div>
               <div class="home-interface-ifname">{{ row.ifname }}</div>
             </template>
           </el-table-column>
@@ -479,18 +481,6 @@ export default {
     interfaceFieldMeta() {
       return INTERFACE_FIELD_META
     },
-    interfaceSummaryText() {
-      const simCount = this.interfaceStates.filter(card => card.kind === 'sim').length
-      const wanCount = this.interfaceStates.filter(card => card.kind === 'wan').length
-      const parts = []
-
-      if (simCount)
-        parts.push(`${simCount}xSIM`)
-      if (wanCount)
-        parts.push(`${wanCount}xWAN`)
-
-      return parts.join('+')
-    },
     // 工作模式卡片
     featuredWorkModeCard() {
       return {
@@ -836,7 +826,8 @@ export default {
         txBytes: status.txBytes,
         online: Boolean(ip && ip !== '-'),
         statusText,
-        statusTagType
+        statusTagType,
+        smsUnread: Number(link?.smsUnread) || 0
       }
     },
     // 获取网络接口状态
@@ -1363,12 +1354,38 @@ export default {
   min-width: 0;
 }
 
+.home-interface-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.home-interface-name-row .home-interface-name {
+  min-width: 0;
+}
+
 .home-interface-name {
   overflow: hidden;
   color: var(--oui-text-1);
   font-size: var(--oui-font-body);
   font-weight: 600;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sms-new-tag {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
   white-space: nowrap;
 }
 

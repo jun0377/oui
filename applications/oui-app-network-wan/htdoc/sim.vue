@@ -11,8 +11,11 @@
       <!-- Tab 1: 实时状态 -->
       <el-tab-pane label="实时状态" name="status" lazy>
         <div class="status-tab-content">
-          <!-- 连接状态概览: 状态/制式 + 信号强度 + 数据统计 + 地址信息 -->
-          <section class="oui-section status-overview-card">
+          <!-- 整体左右布局: 左侧连接状态/SIM信息/短信/驻留小区等, 右侧信号历史图表 + AT日志 -->
+          <div class="status-content-grid">
+            <div class="status-main-col">
+              <!-- 连接状态概览: 状态/制式 + 信号强度 + 数据统计 + 地址信息 -->
+              <section ref="statusOverviewCard" class="oui-section status-overview-card">
             <div class="oui-section-header">
               <span class="oui-section-title">{{ $t('连接状态') }}</span>
               <span class="status-update-text">
@@ -42,7 +45,11 @@
                     <el-text v-if="isNoService" type="info">无服务</el-text>
                     <div v-else class="signal-metrics">
                       <div v-for="item in nrSignalItems" :key="item.key" class="signal-metric">
-                        <span class="signal-metric-label">{{ item.label }}</span>
+                        <div class="signal-metric-head">
+                          <span class="signal-metric-name">{{ item.label }}</span>
+                          <span v-if="item.quality" class="signal-metric-quality" :class="'is-' + item.tone">{{ item.quality }}</span>
+                        </div>
+                        <span class="signal-metric-desc">{{ item.desc }}</span>
                         <span class="signal-metric-value">
                           <el-tag size="small" :type="getSignalColor(item.value, item.key)">{{ item.value || '-' }}</el-tag>
                           <span class="signal-metric-unit">{{ item.unit }}</span>
@@ -56,7 +63,11 @@
                     <el-text v-if="isNoService" type="info">无服务</el-text>
                     <div v-else class="signal-metrics">
                       <div v-for="item in lteSignalItems" :key="item.key" class="signal-metric">
-                        <span class="signal-metric-label">{{ item.label }}</span>
+                        <div class="signal-metric-head">
+                          <span class="signal-metric-name">{{ item.label }}</span>
+                          <span v-if="item.quality" class="signal-metric-quality" :class="'is-' + item.tone">{{ item.quality }}</span>
+                        </div>
+                        <span class="signal-metric-desc">{{ item.desc }}</span>
                         <span class="signal-metric-value">
                           <el-tag size="small" :type="getSignalColor(item.value, item.key)">{{ item.value || '-' }}</el-tag>
                           <span class="signal-metric-unit">{{ item.unit }}</span>
@@ -102,10 +113,8 @@
             </div>
           </section>
 
-          <div class="status-content-grid">
-            <div class="status-main-col">
               <!-- SIM卡状态 / 模组信息 -->
-              <div class="status-info-pair">
+              <div ref="statusInfoPair" class="status-info-pair">
                 <section class="oui-section">
                   <div class="oui-section-header">
                     <span class="oui-section-title">{{ $t('SIM卡状态') }}</span>
@@ -154,6 +163,40 @@
                   </div>
                 </section>
               </div>
+
+              <!-- 短信卡片: 位于SIM卡状态/模组信息下方, 当前驻留小区上方 -->
+              <section ref="smsCard" class="oui-section sms-card" @click="markSmsRead">
+                <div class="oui-section-header">
+                  <span class="oui-section-title">短信</span>
+                  <span class="sms-card-head-right">
+                    <el-tag v-if="smsUnread > 0" size="small" type="danger" effect="light" class="sms-new-tag">新短信 {{ smsUnread }}</el-tag>
+                    <span v-if="smsMessages.length" class="sms-card-count">{{ smsMessages.length }} 条</span>
+                  </span>
+                </div>
+                <div class="oui-section-body sms-body">
+                  <div v-if="(smsLoading || smsPending) && !smsMessages.length" class="sms-empty-tip">加载中...</div>
+                  <el-empty
+                    v-else-if="!smsMessages.length"
+                    class="sms-empty"
+                    :image-size="42"
+                    :description="smsError || '暂无短信'"
+                  />
+                  <div v-else class="sms-list">
+                    <div
+                      v-for="sms in smsMessages"
+                      :key="sms.id"
+                      class="sms-item"
+                      :class="{ 'is-unread': !sms.read }"
+                    >
+                      <div class="sms-item-head">
+                        <span class="sms-item-sender" :title="sms.sender || ''">{{ sms.sender || '未知号码' }}</span>
+                        <span class="sms-item-time">{{ sms.time || '-' }}</span>
+                      </div>
+                      <div class="sms-item-content">{{ sms.content || '（空短信）' }}</div>
+                    </div>
+                  </div>
+                </div>
+              </section>
 
               <!-- 当前驻留小区: 点击卡片查看完整列表 -->
               <section
@@ -270,8 +313,64 @@
               </div>
             </div>
 
-            <!-- 右侧: AT指令日志终端, 双击可放大查看 -->
+            <!-- 右侧: 信号历史图表 + AT指令日志终端 -->
             <div class="status-side-col">
+              <section
+                ref="signalHistoryCard"
+                class="oui-section signal-history-card"
+                :class="{ 'is-expanded': signalHistoryExpanded }"
+                :title="signalHistoryExpanded ? '双击还原' : '双击放大'"
+                @dblclick="toggleSignalHistoryExpand"
+              >
+                <div class="oui-section-body signal-history-body">
+                  <div class="signal-history-item">
+                    <div class="signal-history-head">
+                      <span class="signal-history-name">RSRP<span class="signal-history-desc">信号强度</span></span>
+                      <span class="signal-history-head-right">
+                        <span v-if="signalHistoryLatest.rsrpTone !== 'unknown'" class="signal-history-quality" :class="'is-' + signalHistoryLatest.rsrpTone">{{ signalHistoryLatest.rsrpQuality }}</span>
+                        <span class="signal-history-value">{{ signalHistoryLatest.rsrp }}</span>
+                      </span>
+                    </div>
+                    <div ref="signalRsrpChart" class="signal-history-echart"></div>
+                    <div class="signal-history-zones">
+                      <span v-for="zone in signalZoneLegends.rsrp" :key="zone.name" class="signal-history-zone">
+                        <i class="signal-history-zone-dot" :style="{ background: zone.dot }"></i>{{ zone.text }}
+                      </span>
+                    </div>
+                  </div>
+                  <div class="signal-history-item">
+                    <div class="signal-history-head">
+                      <span class="signal-history-name">RSRQ<span class="signal-history-desc">信号接收质量</span></span>
+                      <span class="signal-history-head-right">
+                        <span v-if="signalHistoryLatest.rsrqTone !== 'unknown'" class="signal-history-quality" :class="'is-' + signalHistoryLatest.rsrqTone">{{ signalHistoryLatest.rsrqQuality }}</span>
+                        <span class="signal-history-value">{{ signalHistoryLatest.rsrq }}</span>
+                      </span>
+                    </div>
+                    <div ref="signalRsrqChart" class="signal-history-echart"></div>
+                    <div class="signal-history-zones">
+                      <span v-for="zone in signalZoneLegends.rsrq" :key="zone.name" class="signal-history-zone">
+                        <i class="signal-history-zone-dot" :style="{ background: zone.dot }"></i>{{ zone.text }}
+                      </span>
+                    </div>
+                  </div>
+                  <div class="signal-history-item">
+                    <div class="signal-history-head">
+                      <span class="signal-history-name">SINR<span class="signal-history-desc">信噪比</span></span>
+                      <span class="signal-history-head-right">
+                        <span v-if="signalHistoryLatest.sinrTone !== 'unknown'" class="signal-history-quality" :class="'is-' + signalHistoryLatest.sinrTone">{{ signalHistoryLatest.sinrQuality }}</span>
+                        <span class="signal-history-value">{{ signalHistoryLatest.sinr }}</span>
+                      </span>
+                    </div>
+                    <div ref="signalSinrChart" class="signal-history-echart"></div>
+                    <div class="signal-history-zones">
+                      <span v-for="zone in signalZoneLegends.sinr" :key="zone.name" class="signal-history-zone">
+                        <i class="signal-history-zone-dot" :style="{ background: zone.dot }"></i>{{ zone.text }}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
               <section
                 ref="atLogCard"
                 class="oui-section at-log-card"
@@ -313,6 +412,7 @@
           </div>
 
           <!-- 双击放大时的遮罩, 点击退出放大 -->
+          <div v-if="signalHistoryExpanded" class="signal-history-backdrop" @click="closeSignalHistoryExpand"></div>
           <div v-if="atLogExpanded" class="at-log-backdrop" @click="closeAtLogExpand"></div>
 
           <div class="oui-actionbar status-tab-actions">
@@ -927,6 +1027,95 @@
           </div>
         </div>
       </el-tab-pane>
+
+      <!-- 短信 -->
+      <el-tab-pane label="短信" name="sms" lazy>
+        <div class="sms-tab-content">
+          <section class="oui-section sms-send-card">
+            <div class="oui-section-header">
+              <span class="oui-section-title">发送短信</span>
+              <span class="sms-card-head-right">
+                <el-tag v-if="smsOperatorProfile && smsOperatorProfile.label" size="small" effect="plain" class="sms-operator-tag">{{ smsOperatorProfile.label }}</el-tag>
+              </span>
+            </div>
+            <div class="oui-section-body">
+              <el-form label-position="top" class="sms-send-form">
+                <div class="sms-send-row">
+                  <el-form-item label="接收号码" class="sms-number-field">
+                    <el-input v-model="smsForm.number" :placeholder="smsNumberPlaceholder" maxlength="20" />
+                  </el-form-item>
+                  <el-form-item label="常用查询">
+                    <div class="sms-quick-actions">
+                      <el-button v-for="action in smsQuickActions" :key="action.code" size="small" @click="fillSmsQuery(action)">{{ action.title }}（{{ action.code }}）</el-button>
+                      <span v-if="!smsQuickActions.length" class="sms-quick-empty">暂无快捷指令，可手动输入</span>
+                    </div>
+                  </el-form-item>
+                </div>
+                <el-form-item label="短信内容">
+                  <el-input v-model="smsForm.content" type="textarea" :rows="4" maxlength="70" show-word-limit placeholder="输入要发送的短信内容（最多70字）" />
+                </el-form-item>
+                <div class="sms-send-tip">{{ smsSendTip }}</div>
+                <div class="oui-actionbar sms-send-actions">
+                  <el-button type="primary" :loading="smsSending" @click="sendSms">发送短信</el-button>
+                </div>
+              </el-form>
+            </div>
+          </section>
+
+          <section class="oui-section sms-receive-card" @click="handleSmsReceiveCardClick">
+            <div class="oui-section-header">
+              <span class="oui-section-title">接收短信</span>
+              <span class="sms-card-head-right">
+                <el-tag v-if="smsUnread > 0" size="small" type="danger" effect="light" class="sms-new-tag">新短信 {{ smsUnread }}</el-tag>
+                <span v-if="smsMessages.length" class="sms-card-count">{{ smsMessages.length }} 条</span>
+              </span>
+            </div>
+            <div class="oui-section-body sms-body">
+              <div v-if="(smsLoading || smsPending) && !smsMessages.length" class="sms-empty-tip">加载中...</div>
+              <el-empty
+                v-else-if="!smsMessages.length"
+                class="sms-empty"
+                :image-size="42"
+                :description="smsError || '暂无短信'"
+              />
+              <div v-else class="sms-list">
+                <div
+                  v-for="sms in smsMessages"
+                  :key="sms.id"
+                  class="sms-item"
+                  :class="{ 'is-unread': !sms.read, 'is-selected': smsDeleteMode && isSmsSelected(sms.id) }"
+                  @click.stop="handleSmsItemClick(sms)"
+                >
+                  <div class="sms-item-head">
+                    <span v-if="smsDeleteMode" class="sms-item-check" @click.stop>
+                      <el-checkbox :model-value="isSmsSelected(sms.id)" @change="toggleSmsSelected(sms.id)" />
+                    </span>
+                    <span class="sms-item-sender" :title="sms.sender || ''">{{ sms.sender || '未知号码' }}</span>
+                    <span class="sms-item-time">{{ sms.time || '-' }}</span>
+                  </div>
+                  <div class="sms-item-content">{{ sms.content || '（空短信）' }}</div>
+                </div>
+              </div>
+            </div>
+            <div class="sms-receive-footer" @click.stop>
+              <template v-if="!smsDeleteMode">
+                <el-button type="danger" :disabled="!smsMessages.length" @click="startSmsDelete">删除短信</el-button>
+              </template>
+              <template v-else>
+                <el-checkbox
+                  :model-value="smsAllSelected"
+                  :indeterminate="smsSelectIndeterminate"
+                  class="sms-select-all"
+                  @change="toggleSmsSelectAll"
+                >全选</el-checkbox>
+                <span class="sms-selected-tip">已选 {{ smsSelectedIds.length }} 条</span>
+                <el-button :disabled="smsDeleting" @click="cancelSmsDelete">取消</el-button>
+                <el-button type="danger" :loading="smsDeleting" :disabled="!smsSelectedIds.length" @click="confirmDeleteSms">确定删除</el-button>
+              </template>
+            </div>
+          </section>
+        </div>
+      </el-tab-pane>
     </el-tabs>
 
     <el-dialog
@@ -1042,6 +1231,91 @@
 </template>
 
 <script>
+import * as echarts from 'echarts/core'
+import { LineChart } from 'echarts/charts'
+import { GridComponent, MarkAreaComponent, MarkLineComponent, TooltipComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+
+echarts.use([LineChart, GridComponent, TooltipComponent, MarkAreaComponent, MarkLineComponent, CanvasRenderer])
+
+// 信号历史三个图表共用游标的分组标识
+const SIGNAL_CHART_GROUP = 'sim-signal-history'
+
+function cssVarColor(name, fallback) {
+  if (typeof window === 'undefined')
+    return fallback
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return value || fallback
+}
+
+// 信号指标合理范围与相邻点变化上限, 用于过滤异常采样点
+const SIGNAL_RANGES = {
+  rsrp: [-140, -30],
+  rsrq: [-30, 10],
+  sinr: [-25, 35]
+}
+const SIGNAL_JUMP_LIMITS = {
+  rsrp: 30,
+  rsrq: 15,
+  sinr: 20
+}
+function isSignalValueValid(metric, value) {
+  if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value)))
+    return false
+  const range = SIGNAL_RANGES[metric]
+  const num = Number(value)
+  return num >= range[0] && num <= range[1]
+}
+
+// 图表质量区间: min/max 为指标数值范围, name 为易读等级
+const SIGNAL_ZONES = {
+  rsrp: [
+    { name: '极差', min: -140, max: -110, color: 'rgba(245,108,108,0.22)', dot: '#f56c6c' },
+    { name: '弱', min: -110, max: -100, color: 'rgba(250,140,22,0.20)', dot: '#fa8c16' },
+    { name: '偏弱', min: -100, max: -90, color: 'rgba(230,162,60,0.18)', dot: '#e6a23c' },
+    { name: '良', min: -90, max: -80, color: 'rgba(64,190,180,0.16)', dot: '#40beb4' },
+    { name: '强', min: -80, max: -30, color: 'rgba(103,194,58,0.16)', dot: '#67c23a' }
+  ],
+  rsrq: [
+    { name: '极差', min: -30, max: -20, color: 'rgba(245,108,108,0.22)', dot: '#f56c6c' },
+    { name: '偏差', min: -20, max: -15, color: 'rgba(230,162,60,0.18)', dot: '#e6a23c' },
+    { name: '正常', min: -15, max: -10, color: 'rgba(64,190,180,0.16)', dot: '#40beb4' },
+    { name: '好', min: -10, max: 10, color: 'rgba(103,194,58,0.16)', dot: '#67c23a' }
+  ],
+  sinr: [
+    { name: '差', min: -25, max: 0, color: 'rgba(245,108,108,0.22)', dot: '#f56c6c' },
+    { name: '一般', min: 0, max: 13, color: 'rgba(230,162,60,0.18)', dot: '#e6a23c' },
+    { name: '良', min: 13, max: 20, color: 'rgba(64,190,180,0.16)', dot: '#40beb4' },
+    { name: '好', min: 20, max: 35, color: 'rgba(103,194,58,0.16)', dot: '#67c23a' }
+  ]
+}
+
+function getSignalQuality(metric, value) {
+  if (!isSignalValueValid(metric, value))
+    return { label: '-', tone: 'unknown' }
+  const num = Number(value)
+  if (metric === 'rsrp') {
+    if (num >= -80) return { label: '信号强', tone: 'excellent' }
+    if (num >= -90) return { label: '信号良', tone: 'good' }
+    if (num >= -100) return { label: '信号偏弱', tone: 'fair' }
+    if (num >= -110) return { label: '信号弱', tone: 'weak' }
+    return { label: '信号极差', tone: 'bad' }
+  }
+  if (metric === 'rsrq') {
+    if (num >= -10) return { label: '好', tone: 'excellent' }
+    if (num >= -15) return { label: '正常', tone: 'good' }
+    if (num >= -20) return { label: '偏差', tone: 'fair' }
+    return { label: '极差', tone: 'bad' }
+  }
+  if (metric === 'sinr') {
+    if (num >= 20) return { label: '好', tone: 'excellent' }
+    if (num >= 13) return { label: '良', tone: 'good' }
+    if (num >= 0) return { label: '一般', tone: 'fair' }
+    return { label: '差', tone: 'bad' }
+  }
+  return { label: '-', tone: 'unknown' }
+}
+
 // 默认网络探测地址: 与 /etc/config/sim 中 detectionHosts 的出厂值一致
 const DEFAULT_DETECTION_HOSTS = ['223.5.5.5', '223.6.6.6', '119.29.29.29', '180.76.76.76', '122.112.208.1']
 // 探测地址只接受 IPv4: ping 目标由 tracker-sim 直接下发, 不做域名解析兜底
@@ -1049,7 +1323,7 @@ const IPV4_PATTERN = /^(25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\
 // 探测地址条数上限(与其它列表类配置一致, 避免 UCI 无限膨胀)
 const DETECTION_HOST_LIMIT = 20
 // 详情页页签名, 当前页签会同步到 URL query(tab), 浏览器刷新后仍停留在原页签
-const SIM_TABS = ['status', 'basic', 'bandlock', 'pcilock']
+const SIM_TABS = ['status', 'basic', 'bandlock', 'pcilock', 'sms']
 // 小区频段白名单(与 PCI 小区设置可选频段一致), 每项为 [频段号, ARFCN 下限, ARFCN 上限]
 const NR_BAND_ARFCN_RANGES = [
   [1, 422000, 432000],
@@ -1089,6 +1363,50 @@ const LTE_BAND_ARFCN_RANGES = [
   [40, 38650, 39649],
   [41, 39650, 41589]
 ]
+// 根据 SIM 卡运营商调整发送短信卡片的默认号码与常用查询指令
+const SMS_OPERATOR_PROFILES = {
+  ctcc: {
+    key: 'ctcc',
+    label: '中国电信',
+    number: '10001',
+    quickActions: [
+      { title: '查流量', code: '108' },
+      { title: '查话费', code: '102' }
+    ]
+  },
+  cmcc: {
+    key: 'cmcc',
+    label: '中国移动',
+    number: '10086',
+    quickActions: [
+      { title: '查流量', code: 'CXLL' },
+      { title: '查话费', code: 'YE' }
+    ]
+  },
+  cucc: {
+    key: 'cucc',
+    label: '中国联通',
+    number: '10010',
+    quickActions: [
+      { title: '查流量', code: 'CXLL' },
+      { title: '查话费', code: 'CXYE' }
+    ]
+  },
+  cbn: {
+    key: 'cbn',
+    label: '中国广电',
+    number: '10099',
+    quickActions: [
+      { title: '查话费', code: 'CX' }
+    ]
+  },
+  unknown: {
+    key: 'unknown',
+    label: '',
+    number: '',
+    quickActions: []
+  }
+}
 
 export default {
   name: 'sim-settings',
@@ -1203,6 +1521,27 @@ export default {
       atLogLoading: false,
       atLogAutoFollow: true,
       atLogDrainTimer: null,
+      smsMessages: [],
+      smsUnread: 0,
+      smsLoading: false,
+      smsPending: false,
+      smsRetryCount: 0,
+      smsRetryTimer: null,
+      smsError: '',
+      smsForm: {
+        number: '',
+        content: ''
+      },
+      smsSending: false,
+      smsDeleteMode: false,
+      smsSelectedIds: [],
+      smsDeleting: false,
+      signalHistory: {
+        samples: [],
+        maxAge: 43200
+      },
+      signalHistoryExpanded: false,
+      signalHistoryLoading: false,
       simTab: 'status',
       nowTick: 0,
       // 自动优选小区探测状态, 由后端 sim.getOverview 提供(剩余秒数/轮次/选优结果均由后端计算)
@@ -1226,6 +1565,16 @@ export default {
     // 当前页签记录在 URL query 中, 浏览器刷新后回到原页签而不是实时状态
     this.simTab = this.parseTabQuery()
     this.$timer.create('sim-at-logs', () => this.fetchAtLogs(), { time: 1000, repeat: true, autostart: false })
+    this.$timer.create('sim-sms-list', () => this.fetchSmsList(), { time: 15000, repeat: true, autostart: false })
+    this.$timer.create('sim-signal-history', () => this.fetchSignalHistory(), { time: 30000, repeat: true, autostart: false })
+    if (this.simTab === 'status' || this.simTab === 'sms') {
+      this.$timer.start('sim-sms-list')
+      this.fetchSmsList()
+    }
+    if (this.simTab === 'status') {
+      this.$timer.start('sim-signal-history')
+      this.fetchSignalHistory()
+    }
     // 每秒刷新相对时间显示
     this.$timer.create('sim-time-ago', () => {
       this.nowTick++
@@ -1236,28 +1585,79 @@ export default {
     window.addEventListener('keydown', this.handleAtLogKeydown)
   },
   mounted() {
-    this.setupAtLogHeight()
+    this.setupStatusLayoutSync()
+    this.setupSignalHistoryCharts()
   },
   beforeUnmount() {
     window.removeEventListener('keydown', this.handleAtLogKeydown)
     this.$timer.stop('sim-at-logs')
+    this.$timer.stop('sim-sms-list')
+    this.$timer.stop('sim-signal-history')
+    this.disposeSignalHistoryCharts()
+    if (this.smsRetryTimer) {
+      clearTimeout(this.smsRetryTimer)
+      this.smsRetryTimer = null
+    }
     if (this.atLogDrainTimer) {
       clearTimeout(this.atLogDrainTimer)
       this.atLogDrainTimer = null
     }
-    if (this._atLogSizeObserver) {
-      this._atLogSizeObserver.disconnect()
-      this._atLogSizeObserver = null
+    if (this._statusLayoutObserver) {
+      this._statusLayoutObserver.disconnect()
+      this._statusLayoutObserver = null
+    }
+    if (this._statusLayoutResizeHandler) {
+      window.removeEventListener('resize', this._statusLayoutResizeHandler)
+      this._statusLayoutResizeHandler = null
     }
   },
   watch: {
+    // SIM 卡运营商变化或首次识别时, 自动套用对应的短信发送默认号码与快捷查询
+    smsOperatorKey: {
+      immediate: true,
+      handler(newKey, oldKey) {
+        const profile = SMS_OPERATOR_PROFILES[newKey] || SMS_OPERATOR_PROFILES.unknown
+        if (oldKey === undefined) {
+          this.smsForm.number = profile.number || ''
+          return
+        }
+        if (newKey === oldKey)
+          return
+        const oldProfile = SMS_OPERATOR_PROFILES[oldKey]
+        const oldCodes = oldProfile ? oldProfile.quickActions.map(action => action.code) : []
+        const currentContent = String(this.smsForm.content || '').trim()
+        this.smsForm.number = profile.number || ''
+        if (!currentContent || oldCodes.includes(currentContent))
+          this.smsForm.content = ''
+      }
+    },
     // 切换页签时同步到 URL, 刷新后由 created() 从 query 恢复; 保留 sub/idx 等其它参数
     simTab(val) {
       if (!SIM_TABS.includes(val))
         return
       this.$router.replace({ query: { ...this.$route.query, tab: val } }).catch(() => {})
+      if (val === 'status' || val === 'sms') {
+        this.$timer.start('sim-sms-list')
+        this.fetchSmsList().then(() => {
+          if (val === 'sms')
+            this.markSmsRead()
+        })
+      } else {
+        this.$timer.stop('sim-sms-list')
+        if (this.smsRetryTimer) {
+          clearTimeout(this.smsRetryTimer)
+          this.smsRetryTimer = null
+        }
+      }
+      if (val === 'status') {
+        this.$timer.start('sim-signal-history')
+        this.fetchSignalHistory()
+        this.setupSignalHistoryCharts()
+      } else {
+        this.$timer.stop('sim-signal-history')
+      }
       this.$nextTick(() => {
-        this.setupAtLogHeight()
+        this.setupStatusLayoutSync()
         // 频段锁与PCI锁/自动优选互斥: 允许进入被锁定的一侧页面, 但弹窗提示并禁用页面内所有设置
         if (val === 'bandlock' && this.bandSettingsDisabled)
           this.showBandSettingsLockedAlert()
@@ -1311,6 +1711,83 @@ export default {
     }
   },
   computed: {
+    // 当前 SIM 卡运营商类型(依据 ICCID/IMSI/PLMN/运营商名称综合判断)
+    smsOperatorKey() {
+      return this.detectSmsOperator()
+    },
+    smsOperatorProfile() {
+      return SMS_OPERATOR_PROFILES[this.smsOperatorKey] || SMS_OPERATOR_PROFILES.unknown
+    },
+    smsQuickActions() {
+      return this.smsOperatorProfile.quickActions || []
+    },
+    smsNumberPlaceholder() {
+      const number = this.smsOperatorProfile.number
+      return number ? `例如 ${number}` : '请输入接收号码'
+    },
+    smsSendTip() {
+      const profile = this.smsOperatorProfile
+      if (!profile || !profile.number)
+        return '提示：未识别到运营商，请手动输入接收号码和短信内容；运营商回复会显示在右侧“接收短信”列表中。'
+      const actions = (profile.quickActions || []).map(action => `发送 ${action.code} 可${action.title}`)
+      const actionTip = actions.length ? `${actions.join('，')}；` : ''
+      return `提示：当前识别为${profile.label}，向 ${profile.number} ${actionTip}运营商回复会显示在右侧“接收短信”列表中。`
+    },
+    smsAllSelected() {
+      return this.smsMessages.length > 0 && this.smsSelectedIds.length === this.smsMessages.length
+    },
+    smsSelectIndeterminate() {
+      return this.smsSelectedIds.length > 0 && this.smsSelectedIds.length < this.smsMessages.length
+    },
+    signalHistoryLatest() {
+      const samples = Array.isArray(this.signalHistory.samples) ? this.signalHistory.samples : []
+      const latest = key => {
+        for (let i = samples.length - 1; i >= 0; i -= 1) {
+          const v = samples[i] && samples[i][key]
+          if (isSignalValueValid(key, v))
+            return Number(v)
+        }
+        return null
+      }
+      const fmt = (value, unit) => (value === null ? '-' : `${value} ${unit}`)
+      const rsrpValue = latest('rsrp')
+      const rsrqValue = latest('rsrq')
+      const sinrValue = latest('sinr')
+      const rsrpQuality = getSignalQuality('rsrp', rsrpValue)
+      const rsrqQuality = getSignalQuality('rsrq', rsrqValue)
+      const sinrQuality = getSignalQuality('sinr', sinrValue)
+      return {
+        rsrp: fmt(rsrpValue, 'dBm'),
+        rsrq: fmt(rsrqValue, 'dB'),
+        sinr: fmt(sinrValue, 'dB'),
+        rsrpQuality: rsrpQuality.label,
+        rsrpTone: rsrpQuality.tone,
+        rsrqQuality: rsrqQuality.label,
+        rsrqTone: rsrqQuality.tone,
+        sinrQuality: sinrQuality.label,
+        sinrTone: sinrQuality.tone
+      }
+    },
+    // 信号质量分区图例(从优到差展示)
+    signalZoneLegends() {
+      const build = metric => {
+        const zones = SIGNAL_ZONES[metric] || []
+        const list = zones.map((zone, idx) => {
+          let range = `${zone.min}~${zone.max}`
+          if (idx === 0)
+            range = `< ${zone.max}`
+          else if (idx === zones.length - 1)
+            range = `≥ ${zone.min}`
+          return { name: zone.name, dot: zone.dot, text: `${zone.name} ${range}` }
+        })
+        return list.reverse()
+      }
+      return {
+        rsrp: build('rsrp'),
+        rsrq: build('rsrq'),
+        sinr: build('sinr')
+      }
+    },
     // 状态更新时间, 以相对时间(x秒前)显示, 每秒刷新
     statusTimeText() {
       this.nowTick
@@ -1319,22 +1796,46 @@ export default {
     isNoService() {
       return this.status && this.status.hcsq && this.status.hcsq.sysmode === 'NOSERVICE'
     },
-    // 实时状态页信号指标: 5G / LTE 指标项(标签、单位、原始值)
+    // 实时状态页信号指标: 5G / LTE 指标项(标签、说明、单位、原始值、质量等级)
     nrSignalItems() {
       const nr = this.status.nr || {}
+      const build = (key, label, desc, unit, value) => {
+        const q = getSignalQuality(key, value)
+        return {
+          key,
+          label,
+          desc,
+          unit,
+          value,
+          quality: q.tone === 'unknown' ? '' : q.label.replace(/^信号/, ''),
+          tone: q.tone
+        }
+      }
       return [
-        { key: 'rsrp', label: 'RSRP', unit: 'dBm', value: nr.rsrp },
-        { key: 'rsrq', label: 'RSRQ', unit: 'dB', value: nr.rsrq },
-        { key: 'sinr', label: 'SINR', unit: 'dB', value: nr.sinr }
+        build('rsrp', 'RSRP', '信号强度', 'dBm', nr.rsrp),
+        build('rsrq', 'RSRQ', '信号接收质量', 'dB', nr.rsrq),
+        build('sinr', 'SINR', '信噪比', 'dB', nr.sinr)
       ]
     },
     lteSignalItems() {
       const lte = this.status.lte || {}
+      const build = (key, label, desc, unit, value) => {
+        const q = getSignalQuality(key, value)
+        return {
+          key,
+          label,
+          desc,
+          unit,
+          value,
+          quality: q.tone === 'unknown' ? '' : q.label.replace(/^信号/, ''),
+          tone: q.tone
+        }
+      }
       return [
-        { key: 'rsrp', label: 'RSRP', unit: 'dBm', value: lte.rsrp },
-        { key: 'rsrq', label: 'RSRQ', unit: 'dB', value: lte.rsrq },
-        { key: 'rssi', label: 'RSSI', unit: 'dBm', value: lte.rssi },
-        { key: 'sinr', label: 'SINR', unit: 'dB', value: lte.sinr }
+        build('rsrp', 'RSRP', '信号强度', 'dBm', lte.rsrp),
+        build('rsrq', 'RSRQ', '信号接收质量', 'dB', lte.rsrq),
+        build('rssi', 'RSSI', '接收信号强度', 'dBm', lte.rssi),
+        build('sinr', 'SINR', '信噪比', 'dB', lte.sinr)
       ]
     },
     // 相邻小区: NR/LTE 合并为一个列表, 按 RSRP 从强到弱排序
@@ -1591,28 +2092,551 @@ export default {
       this.preferDialogType = type
       this.preferDialogVisible = true
     },
-    // 实时状态页: AT日志终端卡片高度与左侧5G/LTE锁状态卡片高度保持一致
-    setupAtLogHeight() {
+    // 实时状态页: 右侧图表卡片高度 = 左侧 连接状态卡片 + SIM卡状态/模组信息卡片 高度之和
+    setupStatusLayoutSync() {
       this.$nextTick(() => {
-        this.syncAtLogHeight()
-        if (this._atLogSizeObserver) {
-          this._atLogSizeObserver.disconnect()
-          this._atLogSizeObserver = null
+        this.syncSignalHistoryHeight()
+        if (this._statusLayoutObserver) {
+          this._statusLayoutObserver.disconnect()
+          this._statusLayoutObserver = null
         }
-        if (typeof ResizeObserver !== 'undefined' && this.$refs.statusLockGrid) {
-          this._atLogSizeObserver = new ResizeObserver(() => this.syncAtLogHeight())
-          this._atLogSizeObserver.observe(this.$refs.statusLockGrid)
+        if (typeof ResizeObserver !== 'undefined') {
+          this._statusLayoutObserver = new ResizeObserver(() => this.syncSignalHistoryHeight())
+          if (this.$refs.statusOverviewCard)
+            this._statusLayoutObserver.observe(this.$refs.statusOverviewCard)
+          if (this.$refs.statusInfoPair)
+            this._statusLayoutObserver.observe(this.$refs.statusInfoPair)
+        }
+        if (this._statusLayoutResizeHandler)
+          window.removeEventListener('resize', this._statusLayoutResizeHandler)
+        this._statusLayoutResizeHandler = () => this.syncSignalHistoryHeight()
+        window.addEventListener('resize', this._statusLayoutResizeHandler)
+      })
+    },
+    syncSignalHistoryHeight() {
+      const chartCard = this.$refs.signalHistoryCard
+      const overviewCard = this.$refs.statusOverviewCard
+      const infoPair = this.$refs.statusInfoPair
+      if (!chartCard || !overviewCard || !infoPair)
+        return
+      // 放大状态下由全屏样式控制高度, 同时清除内联高度避免覆盖
+      if (this.signalHistoryExpanded) {
+        chartCard.style.height = ''
+        return
+      }
+      // 窄屏单列布局下恢复自适应高度
+      if (typeof window !== 'undefined' && window.innerWidth <= 1280) {
+        chartCard.style.height = ''
+        return
+      }
+      const mainCol = overviewCard.parentElement
+      const gap = mainCol ? parseFloat(window.getComputedStyle(mainCol).rowGap) || 0 : 0
+      const height = Math.round(overviewCard.getBoundingClientRect().height + infoPair.getBoundingClientRect().height + gap)
+      if (height > 0)
+        chartCard.style.height = `${height}px`
+    },
+    setupSignalHistoryCharts() {
+      this.$nextTick(() => {
+        if (this.simTab !== 'status')
+          return
+        const refs = {
+          rsrp: this.$refs.signalRsrpChart,
+          rsrq: this.$refs.signalRsrqChart,
+          sinr: this.$refs.signalSinrChart
+        }
+        if (!refs.rsrp || !refs.rsrq || !refs.sinr)
+          return
+        if (!this._signalCharts)
+          this._signalCharts = {}
+        Object.keys(refs).forEach(metric => {
+          if (!this._signalCharts[metric])
+            this._signalCharts[metric] = echarts.init(refs[metric])
+          if (this._signalCharts[metric])
+            this._signalCharts[metric].group = SIGNAL_CHART_GROUP
+        })
+        echarts.connect(SIGNAL_CHART_GROUP)
+        Object.values(this._signalCharts).forEach(chart => chart && chart.resize())
+        this.renderSignalHistoryCharts()
+        if (!this._signalResizeObserver && typeof ResizeObserver !== 'undefined') {
+          this._signalResizeObserver = new ResizeObserver(() => {
+            if (this._signalCharts)
+              Object.values(this._signalCharts).forEach(chart => chart && chart.resize())
+          })
+          this._signalResizeObserver.observe(refs.rsrp)
         }
       })
     },
-    syncAtLogHeight() {
-      const grid = this.$refs.statusLockGrid
-      const card = this.$refs.atLogCard
-      if (!grid || !card)
+    // 三个指标共用同一条时间轴数据(缺失指标填 null), 保证游标和横轴位置完全对齐
+    buildSignalHistoryData() {
+      const samples = Array.isArray(this.signalHistory.samples) ? this.signalHistory.samples : []
+      const metrics = ['rsrp', 'rsrq', 'sinr']
+      const rows = []
+      samples.forEach(item => {
+        if (!item)
+          return
+        const ts = Number(item.t) * 1000
+        if (!Number.isFinite(ts))
+          return
+        const row = { ts }
+        let hasValue = false
+        metrics.forEach(key => {
+          const value = isSignalValueValid(key, item[key]) ? Number(item[key]) : null
+          row[key] = value
+          if (value !== null)
+            hasValue = true
+        })
+        if (hasValue)
+          rows.push(row)
+      })
+      rows.sort((a, b) => a.ts - b.ts)
+      const result = {}
+      metrics.forEach(metric => {
+        const limit = SIGNAL_JUMP_LIMITS[metric]
+        // 去除孤立尖刺: 当前点与前后相邻点都相差过大, 而前后两点彼此接近时视为异常点
+        const validRows = rows.filter(row => row[metric] !== null)
+        const spikes = new Set()
+        validRows.forEach((row, idx, arr) => {
+          if (idx === 0 || idx === arr.length - 1)
+            return
+          const prev = arr[idx - 1][metric]
+          const next = arr[idx + 1][metric]
+          const value = row[metric]
+          const isolatedSpike = Math.abs(value - prev) > limit &&
+            Math.abs(value - next) > limit &&
+            Math.abs(prev - next) <= limit
+          if (isolatedSpike)
+            spikes.add(row)
+        })
+        result[metric] = rows.map(row => [
+          row.ts,
+          row[metric] !== null && !spikes.has(row) ? row[metric] : null
+        ])
+      })
+      return result
+    },
+    renderSignalHistoryCharts() {
+      if (!this._signalCharts)
         return
-      const height = Math.round(grid.getBoundingClientRect().height)
-      if (height > 0)
-        card.style.setProperty('--at-log-sync-height', `${height}px`)
+      const dataMap = this.buildSignalHistoryData()
+      ;['rsrp', 'rsrq', 'sinr'].forEach(metric => {
+        const chart = this._signalCharts[metric]
+        if (chart)
+          chart.setOption(this.buildSignalHistoryOption(metric, dataMap[metric] || []), { notMerge: true })
+      })
+    },
+    buildSignalHistoryOption(metric, data) {
+      const meta = {
+        rsrp: { name: 'RSRP', unit: 'dBm', color: '#2563eb' },
+        rsrq: { name: 'RSRQ', unit: 'dB', color: '#7c3aed' },
+        sinr: { name: 'SINR', unit: 'dB', color: '#0f766e' }
+      }[metric]
+      const zones = SIGNAL_ZONES[metric] || []
+      const splitData = zones.slice(0, -1).map((zone, idx) => ({
+        name: `${zone.name}/${zones[idx + 1].name}`,
+        yAxis: zone.max
+      }))
+      const textColor = cssVarColor('--el-text-color-secondary', '#6b7280')
+      const splitColor = cssVarColor('--el-border-color-lighter', '#ebeef5')
+      const timeSpan = data.length > 1 ? data[data.length - 1][0] - data[0][0] : 0
+      const showSeconds = timeSpan > 0 && timeSpan < 5 * 60 * 1000
+      const minInterval = timeSpan > 0 ? Math.max(1000, Math.floor(timeSpan / 4 / 1000) * 1000) : 0
+      return {
+        animation: false,
+        grid: { left: 34, right: 8, top: 4, bottom: 20 },
+        tooltip: {
+          trigger: 'axis',
+          axisPointer: {
+            type: 'line',
+            snap: true,
+            lineStyle: { color: textColor, width: 1, type: 'solid' },
+            label: { show: false }
+          },
+          backgroundColor: cssVarColor('--el-bg-color-overlay', '#ffffff'),
+          borderColor: cssVarColor('--el-border-color-light', '#e4e7ed'),
+          textStyle: { color: cssVarColor('--el-text-color-primary', '#303133'), fontSize: 12 },
+          formatter: params => {
+            if (!params || !params.length)
+              return ''
+            const p = params[0]
+            const ts = Array.isArray(p.value) ? p.value[0] : p.axisValue
+            const val = Array.isArray(p.value) ? p.value[1] : p.value
+            const date = new Date(ts)
+            const pad = n => String(n).padStart(2, '0')
+            const timeText = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+            const display = val === null || val === undefined ? '-' : val
+            const quality = getSignalQuality(metric, val)
+            const qualityText = quality.tone !== 'unknown' ? `（${quality.label}）` : ''
+            return `${timeText}　${meta.name}: ${display} ${meta.unit}${qualityText}`
+          }
+        },
+        xAxis: {
+          type: 'time',
+          boundaryGap: false,
+          minInterval,
+          splitNumber: 4,
+          axisLine: { show: false },
+          axisTick: { show: false },
+          splitLine: { show: false },
+          axisLabel: {
+            color: textColor,
+            fontSize: 10,
+            hideOverlap: true,
+            formatter: value => {
+              const d = new Date(value)
+              const pad = n => String(n).padStart(2, '0')
+              const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`
+              return showSeconds ? `${hm}:${pad(d.getSeconds())}` : hm
+            }
+          }
+        },
+        yAxis: {
+          type: 'value',
+          scale: true,
+          splitNumber: 3,
+          axisLine: { show: false },
+          axisTick: { show: false },
+          axisLabel: { color: textColor, fontSize: 10 },
+          splitLine: { show: false }
+        },
+        series: [{
+          name: meta.name,
+          type: 'line',
+          data,
+          smooth: 0.25,
+          showSymbol: false,
+          connectNulls: false,
+          lineStyle: { width: 1.5, color: meta.color },
+          itemStyle: { color: meta.color },
+          markArea: {
+            silent: true,
+            data: zones.map(zone => [
+              { yAxis: zone.min, itemStyle: { color: zone.color } },
+              { yAxis: zone.max }
+            ])
+          },
+          markLine: {
+            silent: true,
+            symbol: 'none',
+            lineStyle: { color: textColor, type: 'dashed', width: 1, opacity: 0.6 },
+            label: { show: false },
+            data: splitData
+          }
+        }]
+      }
+    },
+    async fetchSignalHistory() {
+      if (this.signalHistoryLoading)
+        return
+      const ifname = this.settings.ifname || this.settings.alias
+      if (!ifname)
+        return
+      this.signalHistoryLoading = true
+      try {
+        const raw = await this.$oui.call('sim', 'getSignalHistory', { ifname })
+        let result = raw
+        if (typeof raw === 'string') {
+          try {
+            result = JSON.parse(raw)
+          } catch {
+            result = null
+          }
+        }
+        if (!result || typeof result !== 'object' || !Array.isArray(result.samples))
+          return
+        const maxAge = Number(result.max_age) || 43200
+        const cutoff = Math.floor(Date.now() / 1000) - maxAge
+        const toNum = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
+        this.signalHistory.maxAge = maxAge
+        this.signalHistory.samples = result.samples
+          .filter(item => item && Number(item.t) >= cutoff)
+          .map(item => {
+            const sanitize = key => {
+              const v = toNum(item[key])
+              return isSignalValueValid(key, v) ? v : null
+            }
+            return {
+              t: Number(item.t),
+              rsrp: sanitize('rsrp'),
+              rsrq: sanitize('rsrq'),
+              sinr: sanitize('sinr')
+            }
+          })
+          .filter(item => Number.isFinite(item.t))
+          .sort((a, b) => a.t - b.t)
+        this.renderSignalHistoryCharts()
+      } catch (err) {
+        console.warn('获取信号历史失败:', err)
+      } finally {
+        this.signalHistoryLoading = false
+      }
+    },
+    disposeSignalHistoryCharts() {
+      if (this._signalResizeObserver) {
+        this._signalResizeObserver.disconnect()
+        this._signalResizeObserver = null
+      }
+      if (this._signalCharts) {
+        Object.values(this._signalCharts).forEach(chart => chart && chart.dispose())
+        this._signalCharts = null
+      }
+      echarts.disconnect(SIGNAL_CHART_GROUP)
+    },
+    async fetchSmsList() {
+      if (this.smsLoading)
+        return
+      const ifname = this.settings.ifname || this.settings.alias
+      if (!ifname)
+        return
+      this.smsLoading = true
+      try {
+        const raw = await this.$oui.call('sim', 'getSmsList', { ifname })
+        let result = raw
+        if (typeof raw === 'string') {
+          try {
+            result = JSON.parse(raw)
+          } catch {
+            result = null
+          }
+        }
+        if (!result || typeof result !== 'object')
+          return
+        if (result.available === false) {
+          this.smsPending = false
+          this.smsError = result.error || '短信读取失败'
+          return
+        }
+        if (result.loading) {
+          this.smsPending = true
+          if (this.smsRetryCount < 4) {
+            this.smsRetryCount += 1
+            if (this.smsRetryTimer)
+              clearTimeout(this.smsRetryTimer)
+            this.smsRetryTimer = setTimeout(() => {
+              this.smsRetryTimer = null
+              this.fetchSmsList()
+            }, 1800)
+          } else {
+            this.smsRetryCount = 0
+            this.smsPending = false
+            this.smsError = '短信读取超时'
+          }
+          return
+        }
+        this.smsPending = false
+        this.smsRetryCount = 0
+        this.smsError = ''
+        this.smsUnread = Number(result.unread) || 0
+        if (Array.isArray(result.messages)) {
+          this.smsMessages = result.messages
+          if (this.smsSelectedIds.length) {
+            const validIds = new Set(result.messages.map(item => item.id))
+            this.smsSelectedIds = this.smsSelectedIds.filter(id => validIds.has(id))
+          }
+          if (!this.smsMessages.length && this.smsDeleteMode) {
+            this.smsDeleteMode = false
+            this.smsSelectedIds = []
+          }
+        }
+      } catch (err) {
+        this.smsError = '短信读取失败'
+        console.warn('获取短信失败:', err)
+      } finally {
+        this.smsLoading = false
+      }
+    },
+    async markSmsRead() {
+      if (!this.smsUnread || this._smsMarking)
+        return
+      const ifname = this.settings.ifname || this.settings.alias
+      if (!ifname)
+        return
+      this._smsMarking = true
+      try {
+        const result = await this.$oui.call('sim', 'markSmsRead', { ifname })
+        if (!result || result.ok !== false) {
+          this.smsUnread = 0
+          this.smsMessages = this.smsMessages.map(item => ({ ...item, read: true }))
+        }
+      } catch {
+        // 标记已读失败时保持提示, 下次轮询继续显示
+      } finally {
+        this._smsMarking = false
+      }
+    },
+    handleSmsReceiveCardClick() {
+      if (!this.smsDeleteMode)
+        this.markSmsRead()
+    },
+    handleSmsItemClick(sms) {
+      if (this.smsDeleteMode) {
+        this.toggleSmsSelected(sms.id)
+      } else {
+        this.markSmsRead()
+      }
+    },
+    isSmsSelected(id) {
+      return this.smsSelectedIds.includes(id)
+    },
+    startSmsDelete() {
+      if (!this.smsMessages.length)
+        return
+      this.smsSelectedIds = []
+      this.smsDeleteMode = true
+    },
+    cancelSmsDelete() {
+      if (this.smsDeleting)
+        return
+      this.smsDeleteMode = false
+      this.smsSelectedIds = []
+    },
+    toggleSmsSelected(id) {
+      if (!id)
+        return
+      const idx = this.smsSelectedIds.indexOf(id)
+      if (idx >= 0)
+        this.smsSelectedIds.splice(idx, 1)
+      else
+        this.smsSelectedIds.push(id)
+    },
+    toggleSmsSelectAll(checked) {
+      if (checked)
+        this.smsSelectedIds = this.smsMessages.map(item => item.id).filter(Boolean)
+      else
+        this.smsSelectedIds = []
+    },
+    async confirmDeleteSms() {
+      if (this.smsDeleting)
+        return
+      const ids = this.smsSelectedIds.slice()
+      if (!ids.length)
+        return
+      const ifname = this.settings.ifname || this.settings.alias
+      if (!ifname) {
+        this.$message.warning('未获取到 SIM 卡接口')
+        return
+      }
+      this.smsDeleting = true
+      try {
+        const raw = await this.$oui.call('sim', 'deleteSms', { ifname, ids })
+        let result = raw
+        if (typeof raw === 'string') {
+          try {
+            result = JSON.parse(raw)
+          } catch {
+            result = null
+          }
+        }
+        if (result && result.ok) {
+          const deleted = Number(result.deleted) || ids.length
+          this.smsMessages = this.smsMessages.filter(item => !ids.includes(item.id))
+          this.smsSelectedIds = []
+          this.smsDeleteMode = false
+          this.$message.success(`已删除 ${deleted} 条短信`)
+          await this.fetchSmsList()
+        } else {
+          this.$message.error((result && result.error) || '删除短信失败')
+        }
+      } catch (err) {
+        this.$message.error('删除短信失败')
+        console.warn('删除短信失败:', err)
+      } finally {
+        this.smsDeleting = false
+      }
+    },
+    // 根据 SIM 卡 ICCID/IMSI/PLMN 及运营商名称识别运营商
+    detectSmsOperator() {
+      const iccid = String((this.productInfo && this.productInfo.iccid) || '').replace(/\D/g, '')
+      const imsi = String((this.productInfo && this.productInfo.imsi) || '').replace(/\D/g, '')
+      const mcc = String((this.sim && this.sim.mcc) || '').trim()
+      const mncRaw = String((this.sim && this.sim.mnc) || '').replace(/\D/g, '')
+      const mnc = mncRaw === '' ? '' : String(parseInt(mncRaw, 10))
+      const iccidPrefix = iccid.slice(0, 6)
+      if (['898603', '898611'].includes(iccidPrefix))
+        return 'ctcc'
+      if (['898600', '898602', '898604', '898607'].includes(iccidPrefix))
+        return 'cmcc'
+      if (['898601', '898606', '898609'].includes(iccidPrefix))
+        return 'cucc'
+      if (iccidPrefix === '898615')
+        return 'cbn'
+      const imsiPrefix = imsi.slice(0, 5)
+      if (['46003', '46005', '46011', '46012'].includes(imsiPrefix))
+        return 'ctcc'
+      if (['46000', '46002', '46004', '46007', '46008'].includes(imsiPrefix))
+        return 'cmcc'
+      if (['46001', '46006', '46009', '46010'].includes(imsiPrefix))
+        return 'cucc'
+      if (imsiPrefix === '46015')
+        return 'cbn'
+      if (mcc === '460') {
+        if (['3', '5', '11', '12'].includes(mnc))
+          return 'ctcc'
+        if (['0', '2', '4', '7', '8'].includes(mnc))
+          return 'cmcc'
+        if (['1', '6', '9', '10'].includes(mnc))
+          return 'cucc'
+        if (mnc === '15')
+          return 'cbn'
+      }
+      const text = String((this.sim && this.sim.operator) || '').toLowerCase()
+      if (text.includes('电信') || text.includes('telecom') || text.includes('ctcc'))
+        return 'ctcc'
+      if (text.includes('移动') || text.includes('mobile') || text.includes('cmcc'))
+        return 'cmcc'
+      if (text.includes('联通') || text.includes('unicom') || text.includes('cucc'))
+        return 'cucc'
+      if (text.includes('广电') || text.includes('broadnet') || text.includes('cbn'))
+        return 'cbn'
+      return 'unknown'
+    },
+    fillSmsQuery(action) {
+      const profile = this.smsOperatorProfile
+      const code = action && action.code !== undefined ? action.code : String(action || '')
+      if (profile && profile.number)
+        this.smsForm.number = profile.number
+      this.smsForm.content = code
+    },
+    async sendSms() {
+      if (this.smsSending)
+        return
+      const number = String(this.smsForm.number || '').trim()
+      const content = String(this.smsForm.content || '')
+      if (!/^\+?\d+$/.test(number)) {
+        this.$message.warning('请输入正确的接收号码')
+        return
+      }
+      if (!content.trim()) {
+        this.$message.warning('请输入短信内容')
+        return
+      }
+      const ifname = this.settings.ifname || this.settings.alias
+      if (!ifname) {
+        this.$message.warning('未获取到 SIM 卡接口')
+        return
+      }
+      this.smsSending = true
+      try {
+        const raw = await this.$oui.call('sim', 'sendSms', { ifname, number, content })
+        let result = raw
+        if (typeof raw === 'string') {
+          try {
+            result = JSON.parse(raw)
+          } catch {
+            result = null
+          }
+        }
+        if (result && result.ok) {
+          this.$message.success('短信已发送')
+          setTimeout(() => this.fetchSmsList(), 8000)
+        } else {
+          this.$message.error((result && result.error) || '短信发送失败')
+        }
+      } catch (err) {
+        this.$message.error('短信发送失败')
+        console.warn('发送短信失败:', err)
+      } finally {
+        this.smsSending = false
+      }
     },
     formatBytes(bytes) {
       const n = Number(bytes)
@@ -1933,8 +2957,31 @@ export default {
     closeAtLogExpand() {
       this.atLogExpanded = false
     },
+    // 双击图表卡片在"内嵌/放大"之间切换
+    setSignalHistoryExpanded(expanded) {
+      if (this.signalHistoryExpanded === expanded)
+        return
+      this.signalHistoryExpanded = expanded
+      this.$nextTick(() => {
+        this.syncSignalHistoryHeight()
+        requestAnimationFrame(() => {
+          if (this._signalCharts)
+            Object.values(this._signalCharts).forEach(chart => chart && chart.resize())
+        })
+      })
+    },
+    toggleSignalHistoryExpand() {
+      this.setSignalHistoryExpanded(!this.signalHistoryExpanded)
+    },
+    closeSignalHistoryExpand() {
+      this.setSignalHistoryExpanded(false)
+    },
     handleAtLogKeydown(e) {
-      if (e.key === 'Escape' && this.atLogExpanded)
+      if (e.key !== 'Escape')
+        return
+      if (this.signalHistoryExpanded)
+        this.closeSignalHistoryExpand()
+      if (this.atLogExpanded)
         this.atLogExpanded = false
     },
     normalizeAtLogResponse(result) {
@@ -2674,10 +3721,25 @@ export default {
   min-width: 0;
 }
 
+/* 实时状态页卡片标题栏紧凑化, 减少竖直方向占用 */
+.status-tab-content .oui-section-header {
+  min-height: 0;
+  padding: 5px var(--oui-space-4);
+}
+
+.status-tab-content .oui-section-title {
+  font-size: 13px;
+  line-height: 1.3;
+}
+
 .status-update-text {
   color: var(--oui-text-2);
   font-size: var(--oui-font-caption);
   white-space: nowrap;
+}
+
+.status-overview-card {
+  min-width: 0;
 }
 
 .status-overview-card .oui-section-body {
@@ -2688,10 +3750,146 @@ export default {
 
 .status-overview-main {
   display: grid;
-  grid-template-columns: minmax(200px, 0.85fr) minmax(0, 1.8fr) minmax(190px, 0.7fr);
+  grid-template-columns: minmax(150px, 0.8fr) minmax(0, 1.45fr) minmax(130px, 0.6fr);
   gap: var(--oui-space-4);
   align-items: stretch;
   min-width: 0;
+}
+
+.signal-history-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  cursor: zoom-in;
+}
+
+.signal-history-card .oui-section-header {
+  flex: 0 0 auto;
+}
+
+.signal-history-body {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  min-height: 0;
+  padding: 8px var(--oui-space-4);
+}
+
+.signal-history-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.signal-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oui-space-2);
+  min-width: 0;
+}
+
+.signal-history-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--oui-text-2);
+  font-size: var(--oui-font-caption);
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.signal-history-desc {
+  color: var(--oui-text-3);
+  font-size: calc(var(--oui-font-caption) - 1px);
+  font-weight: 400;
+}
+
+.signal-history-head-right {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.signal-history-quality {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 10px;
+  font-size: calc(var(--oui-font-caption) - 1px);
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.signal-history-quality.is-excellent {
+  background: rgba(103, 194, 58, 0.14);
+  color: #3a8f1f;
+}
+
+.signal-history-quality.is-good {
+  background: rgba(64, 190, 180, 0.14);
+  color: #247a80;
+}
+
+.signal-history-quality.is-fair {
+  background: rgba(230, 162, 60, 0.16);
+  color: #b88214;
+}
+
+.signal-history-quality.is-weak {
+  background: rgba(250, 140, 22, 0.16);
+  color: #c45a0e;
+}
+
+.signal-history-quality.is-bad {
+  background: rgba(245, 108, 108, 0.16);
+  color: #c0392b;
+}
+
+.signal-history-value {
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-caption);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.signal-history-echart {
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+  min-height: 86px;
+}
+
+.signal-history-zones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin-top: 1px;
+  color: var(--oui-text-3);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.signal-history-zone {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.signal-history-zone-dot {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
 }
 
 .status-identity {
@@ -2768,18 +3966,37 @@ export default {
   display: flex;
   flex: 1 1 68px;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 68px;
   max-width: 160px;
-  padding: var(--oui-space-2) 10px;
+  padding: 6px 10px;
   border-radius: var(--oui-radius);
   background: var(--el-fill-color-light);
 }
 
-.signal-metric-label {
-  color: var(--oui-text-3);
+.signal-metric-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+
+.signal-metric-name {
+  color: var(--oui-text-2);
   font-size: var(--oui-font-caption);
+  font-weight: 600;
   line-height: 1.3;
+  white-space: nowrap;
+}
+
+.signal-metric-desc {
+  overflow: hidden;
+  color: var(--oui-text-3);
+  font-size: 10px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .signal-metric-value {
@@ -2787,12 +4004,40 @@ export default {
   align-items: center;
   gap: 4px;
   min-width: 0;
+  white-space: nowrap;
 }
 
 .signal-metric-unit {
   color: var(--oui-text-3);
   font-size: var(--oui-font-caption);
   line-height: 1.3;
+}
+
+.signal-metric-quality {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.signal-metric-quality.is-excellent {
+  color: #3a8f1f;
+}
+
+.signal-metric-quality.is-good {
+  color: #247a80;
+}
+
+.signal-metric-quality.is-fair {
+  color: #b88214;
+}
+
+.signal-metric-quality.is-weak {
+  color: #c45a0e;
+}
+
+.signal-metric-quality.is-bad {
+  color: #c0392b;
 }
 
 .traffic-panel {
@@ -2896,9 +4141,12 @@ export default {
 
 .status-card-grid {
   display: grid;
+  flex: 1 1 auto;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
   gap: var(--oui-space-4);
   align-items: stretch;
+  align-content: stretch;
   min-width: 0;
 }
 
@@ -3806,6 +5054,256 @@ export default {
 }
 
 /* --------------------------------------------------------------------------
+   短信卡片: 位于 AT 日志上方, 高度与左侧 SIM卡状态/模组信息保持一致
+   -------------------------------------------------------------------------- */
+
+.sms-card {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  height: 124px;
+  max-height: 124px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.sms-card .sms-body {
+  padding: 8px var(--oui-space-4) 10px;
+}
+
+.sms-card .sms-list {
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.sms-card .sms-item {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+}
+
+.sms-card > .oui-section-header {
+  flex: 0 0 auto;
+}
+
+.sms-card-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sms-new-tag {
+  border-radius: 10px;
+}
+
+.sms-card-count {
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+  white-space: nowrap;
+}
+
+.sms-tab-content {
+  --sms-card-height: 414px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--oui-space-4);
+  align-items: stretch;
+  max-width: 1200px;
+}
+
+.sms-send-card,
+.sms-receive-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: var(--sms-card-height);
+  max-height: var(--sms-card-height);
+}
+
+.sms-send-card > .oui-section-body,
+.sms-receive-card > .sms-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.sms-send-card > .oui-section-body {
+  overflow-y: auto;
+}
+
+.sms-receive-card .sms-body {
+  max-height: none;
+}
+
+.sms-receive-footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oui-space-2);
+  padding: 0 var(--oui-space-4) var(--oui-space-4);
+}
+
+.sms-receive-footer .sms-select-all {
+  margin-right: auto;
+}
+
+.sms-receive-footer :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+
+.sms-selected-tip {
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+  white-space: nowrap;
+}
+
+.sms-operator-tag {
+  border-radius: 10px;
+}
+
+.sms-quick-empty {
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+}
+
+.sms-send-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  gap: var(--oui-space-4);
+  align-items: start;
+}
+
+.sms-send-row :deep(.el-form-item) {
+  margin-bottom: var(--oui-space-3);
+}
+
+.sms-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oui-space-2);
+  min-height: 32px;
+  align-items: center;
+}
+
+.sms-quick-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+
+.sms-send-tip {
+  margin-bottom: var(--oui-space-3);
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+  line-height: 1.6;
+}
+
+.sms-send-actions {
+  margin-top: 0;
+}
+
+.sms-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--oui-space-3) var(--oui-space-4);
+  overflow: hidden;
+}
+
+.sms-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--oui-space-2);
+  min-height: 0;
+  padding-right: 4px;
+  overflow-y: auto;
+}
+
+.sms-item {
+  padding: var(--oui-space-2) var(--oui-space-3);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--oui-radius-sm);
+  background: var(--el-fill-color-lighter);
+}
+
+.sms-item.is-unread {
+  border-color: var(--el-color-primary-light-5);
+  background: var(--el-color-primary-light-9);
+}
+
+.sms-item.is-selected {
+  border-color: var(--el-color-danger-light-5);
+  background: var(--el-color-danger-light-9);
+}
+
+.sms-item-check {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  align-self: center;
+  margin-right: 4px;
+}
+
+.sms-item-check :deep(.el-checkbox) {
+  height: auto;
+}
+
+.sms-item-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--oui-space-2);
+  min-width: 0;
+}
+
+.sms-item-sender {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--oui-text-1);
+  font-size: var(--oui-font-caption);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sms-item-time {
+  flex: 0 0 auto;
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+  white-space: nowrap;
+}
+
+.sms-item-content {
+  margin-top: 4px;
+  color: var(--oui-text-2);
+  font-size: var(--oui-font-caption);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.sms-card .sms-item-content {
+  display: -webkit-box;
+  min-height: 3em;
+  overflow: hidden;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.sms-empty-tip {
+  padding: var(--oui-space-4) 0;
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+  text-align: center;
+}
+
+.sms-empty {
+  padding: var(--oui-space-2) 0;
+}
+
+/* --------------------------------------------------------------------------
    AT 日志终端: 固定深色配色, 不随主题变化
    -------------------------------------------------------------------------- */
 
@@ -3924,8 +5422,9 @@ export default {
   margin-left: 0;
 }
 
-/* 双击放大AT日志: 遮罩 + 卡片铺满视口 */
-.at-log-backdrop {
+/* 双击放大图表/AT日志: 遮罩 + 卡片铺满视口 */
+.at-log-backdrop,
+.signal-history-backdrop {
   position: fixed;
   top: 0;
   right: 0;
@@ -3933,6 +5432,25 @@ export default {
   left: 0;
   z-index: 2000;
   background: var(--el-overlay-color-lighter);
+}
+
+.signal-history-card.is-expanded {
+  position: fixed;
+  top: 4vh;
+  right: 4vw;
+  bottom: 4vh;
+  left: 4vw;
+  z-index: 2001;
+  height: auto !important;
+  min-height: 0;
+  margin: 0;
+  cursor: default;
+  box-shadow: var(--oui-shadow-pop);
+}
+
+.signal-history-card.is-expanded .signal-history-body {
+  gap: var(--oui-space-4);
+  padding: var(--oui-space-4);
 }
 
 .at-log-card.is-expanded {
@@ -3989,6 +5507,11 @@ export default {
 @media (max-width: 1024px) {
   .status-overview-main {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sms-tab-content {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: none;
   }
 
   .status-identity {

@@ -27,6 +27,30 @@ local function getIfname(params)
     return params
 end
 
+-- 读取 /opt/sim/<ifname>/sms.json 中未读短信数量(供页面提示)
+local function getSmsUnreadCount(ifname)
+    local f = io.open(string.format('/opt/sim/%s/sms.json', ifname), 'r')
+    if not f then
+        return 0
+    end
+    local raw = f:read('*a')
+    f:close()
+    if not raw or raw == '' then
+        return 0
+    end
+    local ok, data = pcall(cjson.decode, raw)
+    if not ok or type(data) ~= 'table' or type(data.messages) ~= 'table' then
+        return 0
+    end
+    local count = 0
+    for _, item in ipairs(data.messages) do
+        if type(item) == 'table' and item.read == false then
+            count = count + 1
+        end
+    end
+    return count
+end
+
 -- 根据逻辑接口名来获取真实物理网口名, 如: sim1 -> eth1
 local function get_interface(ifname)
     
@@ -1929,6 +1953,9 @@ function M.getOverview(ifname)
     -- 5) 自动优选小区探测状态(探测结果仅本次运行有效, 不写入UCI)
     ret.pciAutoSelect = getPciAutoSelectStatus(ifname)
 
+    -- 6) 未读短信数量(用于移动数据列表提示新短信)
+    ret.smsUnread = getSmsUnreadCount(ifname)
+
     return ret
 end
 
@@ -1956,5 +1983,285 @@ function M.pciAutoSelectReselect(params)
     return 0
 end
 
+
+-- ==================== 短信读取、归档与发送 ====================
+
+local function trim(value)
+    return (tostring(value or ''):gsub('^%s+', ''):gsub('%s+$', ''))
+end
+
+local function read_all_file(path)
+    local f = io.open(path, 'r')
+    if not f then
+        return ''
+    end
+    local data = f:read('*a')
+    f:close()
+    return data or ''
+end
+
+-- 获取模组 AT 串口(优先使用 tracker-sim 已解析的 ttyUSB，避免路径与设备节点映射不一致)
+local function getSimTtyDevice(ifname)
+    local tty = read_trim(string.format('/tmp/tracker-sim/%s/ttyUSB', ifname))
+    if tty:match('^/dev/tty[A-Za-z0-9]+$') then
+        return tty
+    end
+    local c = uci.cursor()
+    local usb = trim(c:get('sim', ifname, 'usb') or '')
+    local rel = trim(c:get('sim', ifname, 'ttyUSB') or '')
+    if usb == '' or rel == '' then
+        return ''
+    end
+    local escaped = usb:gsub("'", [['"'"']])
+    local node = trim(exec(string.format("ls '%s/%s' 2>/dev/null | grep '^ttyUSB' | head -n 1", escaped, rel)))
+    if node ~= '' then
+        return '/dev/' .. node
+    end
+    return ''
+end
+
+local function shell_quote(value)
+    return "'" .. tostring(value or ''):gsub("'", "'\\''") .. "'"
+end
+
+local function exec_with_status(command)
+    local pp = io.popen(command)
+    if not pp then
+        return '', false
+    end
+    local data = pp:read('*a') or ''
+    local ok = pp:close()
+    return data, ok == true
+end
+
+local function getSmsStoreDir(ifname)
+    return string.format('/opt/sim/%s', ifname)
+end
+
+local function readSmsStore(ifname)
+    local path = getSmsStoreDir(ifname) .. '/sms.json'
+    local raw = read_all_file(path)
+    if raw == '' then
+        return nil
+    end
+    local ok, obj = pcall(cjson.decode, raw)
+    if not ok or type(obj) ~= 'table' or type(obj.messages) ~= 'table' then
+        return nil
+    end
+    local messages = {}
+    local unread = 0
+    for _, item in ipairs(obj.messages) do
+        if type(item) == 'table' then
+            local read = item.read ~= false
+            if not read then
+                unread = unread + 1
+            end
+            messages[#messages + 1] = {
+                id = item.id or tostring(#messages + 1),
+                sender = item.sender or '',
+                time = item.time or '',
+                content = item.content or '',
+                read = read,
+                parts = item.parts,
+                concat_total = item.concat_total
+            }
+        end
+    end
+    return {
+        available = true,
+        messages = messages,
+        total = #messages,
+        unread = unread,
+        updated_at = obj.updated_at or ''
+    }
+end
+
+-- 后台触发一次短信归档(与 tracker-sim 定时的归档任务共用锁，避免并发查询)
+local function triggerSmsSync(ifname)
+    local tty = getSimTtyDevice(ifname)
+    if tty == '' then
+        return false
+    end
+    local sync_str = read_trim(getSmsStoreDir(ifname) .. '/sync.ts')
+    local sync_ts = tonumber(sync_str) or 0
+    if os.time() - sync_ts >= 15 then
+        exec(string.format(
+            "flock -n /tmp/oui-sms-worker-%s.lock python3 /usr/share/oui/rpc/sms-sync.py %s %s >/dev/null 2>&1 &",
+            ifname, ifname, tty
+        ))
+    end
+    return true
+end
+
+-- 获取短信列表(读取 /opt/sim/<ifname>/sms.json 归档文件)
+function M.getSmsList(params)
+    local ifname = getIfname(params)
+    if nil == ifname or '' == ifname or not tostring(ifname):match('^[%w_%-]+$') then
+        return { available = false, messages = {}, total = 0, unread = 0, error = 'invalid ifname' }
+    end
+
+    local data = readSmsStore(ifname)
+    if data then
+        triggerSmsSync(ifname)
+        return data
+    end
+
+    local tty = getSimTtyDevice(ifname)
+    if tty == '' then
+        return { available = false, messages = {}, total = 0, unread = 0, error = 'tty device not found' }
+    end
+
+    triggerSmsSync(ifname)
+    local sync_str = read_trim(getSmsStoreDir(ifname) .. '/sync.ts')
+    local sync_ts = tonumber(sync_str) or 0
+    if sync_ts > 0 then
+        data = readSmsStore(ifname)
+        if data then
+            return data
+        end
+        return { available = true, messages = {}, total = 0, unread = 0 }
+    end
+    return { available = true, messages = {}, total = 0, unread = 0, loading = true }
+end
+
+-- 获取信号历史(RSRP/RSRQ/SINR, 由 tracker-sim 每 30 秒采样, 最多保留 12 小时)
+function M.getSignalHistory(params)
+    local ifname = getIfname(params)
+    if nil == ifname or '' == ifname or not tostring(ifname):match('^[%w_%-]+$') then
+        return { samples = {}, interval = 30, max_age = 43200 }
+    end
+    local path = string.format('/tmp/tracker-sim/%s/signal_history.json', ifname)
+    local raw = read_all_file(path)
+    if raw == '' then
+        return { samples = {}, interval = 30, max_age = 43200 }
+    end
+    local ok, obj = pcall(cjson.decode, raw)
+    if not ok or type(obj) ~= 'table' or type(obj.samples) ~= 'table' then
+        return { samples = {}, interval = 30, max_age = 43200 }
+    end
+    return {
+        interval = tonumber(obj.interval) or 30,
+        max_age = tonumber(obj.max_age) or 43200,
+        samples = obj.samples
+    }
+end
+
+-- 标记全部短信为已读
+function M.markSmsRead(params)
+    local ifname = getIfname(params)
+    if nil == ifname or '' == ifname or not tostring(ifname):match('^[%w_%-]+$') then
+        return { ok = false, error = 'invalid ifname' }
+    end
+    local dir = getSmsStoreDir(ifname)
+    local path = dir .. '/sms.json'
+    local raw = read_all_file(path)
+    if raw == '' then
+        return { ok = true, unread = 0 }
+    end
+    local ok, obj = pcall(cjson.decode, raw)
+    if not ok or type(obj) ~= 'table' or type(obj.messages) ~= 'table' or #obj.messages == 0 then
+        return { ok = true, unread = 0 }
+    end
+    for _, item in ipairs(obj.messages) do
+        if type(item) == 'table' then
+            item.read = true
+        end
+    end
+    obj.updated_at = os.date('%Y-%m-%d %H:%M:%S')
+    local encoded = cjson.encode(obj)
+    local tmp = path .. '.tmp'
+    local f = io.open(tmp, 'w')
+    if not f then
+        return { ok = false, error = 'write failed' }
+    end
+    f:write(encoded)
+    f:close()
+    os.rename(tmp, path)
+    return { ok = true, unread = 0 }
+end
+
+-- 删除短信(同时清理本地当前 ICCID 归档和 SIM 卡内存储)
+function M.deleteSms(params)
+    if type(params) ~= 'table' then
+        return { ok = false, error = 'params error' }
+    end
+    local ifname = getIfname(params)
+    if nil == ifname or '' == ifname or not tostring(ifname):match('^[%w_%-]+$') then
+        return { ok = false, error = 'invalid ifname' }
+    end
+    if type(params.ids) ~= 'table' then
+        return { ok = false, error = '短信ID格式不正确' }
+    end
+    local ids = {}
+    for _, id in ipairs(params.ids) do
+        local sid = trim(tostring(id or ''))
+        if sid:match('^[0-9a-fA-F]+$') and #sid <= 64 then
+            ids[#ids + 1] = sid
+        end
+    end
+    if #ids == 0 then
+        return { ok = false, error = '请选择要删除的短信' }
+    end
+    if #ids > 200 then
+        return { ok = false, error = '一次删除短信数量过多' }
+    end
+    local tty = getSimTtyDevice(ifname)
+    if tty == '' then
+        return { ok = false, error = '未找到模组串口' }
+    end
+    local cmd = string.format('python3 /usr/share/oui/rpc/sms-delete.py %s %s %s 2>&1',
+        shell_quote(ifname), shell_quote(tty), shell_quote(table.concat(ids, ',')))
+    local output, ok = exec_with_status(cmd)
+    local text = trim(output or '')
+    if not ok or text:find('ERROR') or text:find('失败') then
+        return { ok = false, error = text ~= '' and text or '删除短信失败' }
+    end
+    return { ok = true, deleted = #ids }
+end
+
+-- 发送短信(用于向 10001 等发送查询指令)
+function M.sendSms(params)
+    if type(params) ~= 'table' then
+        return { ok = false, error = 'params error' }
+    end
+    local ifname = getIfname(params)
+    if nil == ifname or '' == ifname or not tostring(ifname):match('^[%w_%-]+$') then
+        return { ok = false, error = 'invalid ifname' }
+    end
+    local number = trim(tostring(params.number or ''))
+    local content = tostring(params.content or '')
+    if not number:match('^%+?%d+$') then
+        return { ok = false, error = '接收号码格式不正确' }
+    end
+    if content == '' then
+        return { ok = false, error = '短信内容不能为空' }
+    end
+    if #content > 300 then
+        return { ok = false, error = '短信内容过长' }
+    end
+    local tty = getSimTtyDevice(ifname)
+    if tty == '' then
+        return { ok = false, error = '未找到模组串口' }
+    end
+    local cmd = string.format('python3 /usr/share/oui/rpc/sms-send.py %s %s %s 2>&1',
+        shell_quote(tty), shell_quote(number), shell_quote(content))
+    local output, ok = exec_with_status(cmd)
+    local text = trim(output or '')
+    if not ok or text:find('ERROR') or text:find('CME ERROR') then
+        return { ok = false, error = text ~= '' and text or '短信发送失败' }
+    end
+    -- 重置同步时间戳，延迟拉取运营商回复短信
+    local dir = getSmsStoreDir(ifname)
+    local ts_file = io.open(dir .. '/sync.ts', 'w')
+    if ts_file then
+        ts_file:write('0')
+        ts_file:close()
+    end
+    exec(string.format(
+        "( sleep 6; flock -n /tmp/oui-sms-worker-%s.lock python3 /usr/share/oui/rpc/sms-sync.py %s %s >/dev/null 2>&1 ) &",
+        ifname, ifname, tty
+    ))
+    return { ok = true }
+end
 
 return M
