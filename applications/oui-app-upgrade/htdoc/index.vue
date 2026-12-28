@@ -553,6 +553,15 @@ export default {
       this.forceUpgrade = false
       this.keepConfig = true
     },
+    // 升级等待中的全屏 Loading（本地升级与远程升级重启阶段共用同一套转圈动画）
+    showUpgradeLoading() {
+      return this.$loading({
+        lock: true,
+        text: this.$t('Upgrading') + '...',
+        background: 'rgba(0, 0, 0, 0.7)',
+        customClass: 'upgrade-loading'
+      })
+    },
     doUpgrade() {
       if (this.remoteBusy) {
         this.$message.warning(this.$t('Remote upgrade in progress'))
@@ -560,24 +569,19 @@ export default {
       }
       this.upgrading = true
       this.modalConfirm = false
+      const loading = this.showUpgradeLoading()
 
       this.$oui.call('system', 'sysupgrade', {
         keep: this.keepConfig,
         force: this.forceUpgrade
       }).then(() => {
-        const loading = this.$loading({
-          lock: true,
-          text: this.$t('Upgrading') + '...',
-          background: 'rgba(0, 0, 0, 0.7)',
-          customClass: 'upgrade-loading'
-        })
-
         this.$oui.reconnect().then(() => {
           loading.close()
           // 固件已更新, 需要整页刷新以加载新固件的前端资源, 避免旧页面 JS 继续运行
           this.$router.replace('/login').finally(() => window.location.reload())
         })
       }).catch(() => {
+        loading.close()
         this.upgrading = false
         this.$message.error(this.$t('Upgrade failed'))
       })
@@ -662,12 +666,7 @@ export default {
     handleRemoteReboot() {
       if (this.remoteRebootHandled) return
       this.remoteRebootHandled = true
-      const loading = this.$loading({
-        lock: true,
-        text: this.$t('Upgrading') + '...',
-        background: 'rgba(0, 0, 0, 0.7)',
-        customClass: 'upgrade-loading'
-      })
+      const loading = this.showUpgradeLoading()
       this.$oui.reconnect().then(() => {
         loading.close()
         this.$router.replace('/login').finally(() => window.location.reload())
