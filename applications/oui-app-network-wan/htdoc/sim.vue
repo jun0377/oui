@@ -30,7 +30,7 @@
                   <div class="status-meta-list">
                     <div class="status-meta-item">
                       <span class="status-meta-label">{{ $t('网络接入技术') }}</span>
-                      <span class="status-meta-value">{{ status.rat === 'NOSERVICE' ? '无服务' : (status.rat || '-') }}</span>
+                      <span class="status-meta-value">{{ isNoService ? '无服务' : (status.rat || '-') }}</span>
                     </div>
                     <div class="status-meta-item">
                       <span class="status-meta-label">{{ $t('Real Band') }}</span>
@@ -40,41 +40,53 @@
                 </div>
 
                 <div class="signal-panels">
-                  <div v-if="String(status.rat).toUpperCase() !== 'LTE'" class="signal-panel">
-                    <div class="status-block-title">5G信号强度</div>
-                    <el-text v-if="isNoService" type="info">无服务</el-text>
-                    <div v-else class="signal-metrics">
-                      <div v-for="item in nrSignalItems" :key="item.key" class="signal-metric">
-                        <div class="signal-metric-head">
-                          <span class="signal-metric-name">{{ item.label }}</span>
-                          <span v-if="item.quality" class="signal-metric-quality" :class="'is-' + item.tone">{{ item.quality }}</span>
-                        </div>
-                        <span class="signal-metric-desc">{{ item.desc }}</span>
-                        <span class="signal-metric-value">
-                          <el-tag size="small" :type="getSignalColor(item.value, item.key)">{{ item.value || '-' }}</el-tag>
-                          <span class="signal-metric-unit">{{ item.unit }}</span>
+                  <template v-if="signalEmptyState">
+                    <div class="signal-panel signal-panel-empty">
+                      <div class="status-block-title">信号强度</div>
+                      <div class="signal-empty">
+                        <span class="signal-empty-icon">
+                          <el-icon :size="16"><component :is="signalEmptyState.icon" /></el-icon>
+                        </span>
+                        <span class="signal-empty-text">
+                          <span class="signal-empty-title">{{ signalEmptyState.title }}</span>
+                          <span class="signal-empty-desc">{{ signalEmptyState.desc }}</span>
                         </span>
                       </div>
                     </div>
-                  </div>
+                  </template>
+                  <template v-else>
+                    <div v-if="nrSignalPanelVisible" class="signal-panel">
+                      <div class="status-block-title">5G信号强度</div>
+                      <div class="signal-metrics">
+                        <div v-for="item in nrSignalItems" :key="item.key" class="signal-metric">
+                          <div class="signal-metric-head">
+                            <span class="signal-metric-name">{{ item.label }}<span class="signal-metric-desc">/{{ item.desc }}</span></span>
+                            <span v-if="item.quality" class="signal-metric-quality" :class="'is-' + item.tone">{{ item.quality }}</span>
+                          </div>
+                          <span class="signal-metric-value">
+                            <el-tag size="small" :type="getSignalColor(item.value, item.key)">{{ item.value || '-' }}</el-tag>
+                            <span class="signal-metric-unit">{{ item.unit }}</span>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
 
-                  <div v-if="['NSA', 'LTE'].includes(String(status.rat).toUpperCase())" class="signal-panel">
-                    <div class="status-block-title">LTE信号</div>
-                    <el-text v-if="isNoService" type="info">无服务</el-text>
-                    <div v-else class="signal-metrics">
-                      <div v-for="item in lteSignalItems" :key="item.key" class="signal-metric">
-                        <div class="signal-metric-head">
-                          <span class="signal-metric-name">{{ item.label }}</span>
-                          <span v-if="item.quality" class="signal-metric-quality" :class="'is-' + item.tone">{{ item.quality }}</span>
+                    <div v-if="lteSignalPanelVisible" class="signal-panel">
+                      <div class="status-block-title">LTE信号强度</div>
+                      <div class="signal-metrics">
+                        <div v-for="item in lteSignalItems" :key="item.key" class="signal-metric">
+                          <div class="signal-metric-head">
+                            <span class="signal-metric-name">{{ item.label }}<span class="signal-metric-desc">/{{ item.desc }}</span></span>
+                            <span v-if="item.quality" class="signal-metric-quality" :class="'is-' + item.tone">{{ item.quality }}</span>
+                          </div>
+                          <span class="signal-metric-value">
+                            <el-tag size="small" :type="getSignalColor(item.value, item.key)">{{ item.value || '-' }}</el-tag>
+                            <span class="signal-metric-unit">{{ item.unit }}</span>
+                          </span>
                         </div>
-                        <span class="signal-metric-desc">{{ item.desc }}</span>
-                        <span class="signal-metric-value">
-                          <el-tag size="small" :type="getSignalColor(item.value, item.key)">{{ item.value || '-' }}</el-tag>
-                          <span class="signal-metric-unit">{{ item.unit }}</span>
-                        </span>
                       </div>
                     </div>
-                  </div>
+                  </template>
                 </div>
 
                 <div class="traffic-panel">
@@ -318,14 +330,14 @@
               <section
                 ref="signalHistoryCard"
                 class="oui-section signal-history-card"
-                :class="{ 'is-expanded': signalHistoryExpanded }"
-                :title="signalHistoryExpanded ? '双击还原' : '双击放大'"
-                @dblclick="toggleSignalHistoryExpand"
+                :class="{ 'is-expanded': signalHistoryExpanded, 'is-empty': !signalHistoryHasData }"
+                :title="signalHistoryHasData ? (signalHistoryExpanded ? '双击还原' : '双击放大') : ''"
+                @dblclick="signalHistoryHasData && toggleSignalHistoryExpand()"
               >
-                <div class="oui-section-body signal-history-body">
+                <div v-if="signalHistoryHasData" class="oui-section-body signal-history-body">
                   <div class="signal-history-item">
                     <div class="signal-history-head">
-                      <span class="signal-history-name">RSRP<span class="signal-history-desc">信号强度</span></span>
+                      <span class="signal-history-name">RSRP<span class="signal-history-desc">/信号强度</span></span>
                       <span class="signal-history-head-right">
                         <span v-if="signalHistoryLatest.rsrpTone !== 'unknown'" class="signal-history-quality" :class="'is-' + signalHistoryLatest.rsrpTone">{{ signalHistoryLatest.rsrpQuality }}</span>
                         <span class="signal-history-value">{{ signalHistoryLatest.rsrp }}</span>
@@ -340,7 +352,7 @@
                   </div>
                   <div class="signal-history-item">
                     <div class="signal-history-head">
-                      <span class="signal-history-name">RSRQ<span class="signal-history-desc">信号接收质量</span></span>
+                      <span class="signal-history-name">RSRQ<span class="signal-history-desc">/信号接收质量</span></span>
                       <span class="signal-history-head-right">
                         <span v-if="signalHistoryLatest.rsrqTone !== 'unknown'" class="signal-history-quality" :class="'is-' + signalHistoryLatest.rsrqTone">{{ signalHistoryLatest.rsrqQuality }}</span>
                         <span class="signal-history-value">{{ signalHistoryLatest.rsrq }}</span>
@@ -355,7 +367,7 @@
                   </div>
                   <div class="signal-history-item">
                     <div class="signal-history-head">
-                      <span class="signal-history-name">SINR<span class="signal-history-desc">信噪比</span></span>
+                      <span class="signal-history-name">SINR<span class="signal-history-desc">/信噪比</span></span>
                       <span class="signal-history-head-right">
                         <span v-if="signalHistoryLatest.sinrTone !== 'unknown'" class="signal-history-quality" :class="'is-' + signalHistoryLatest.sinrTone">{{ signalHistoryLatest.sinrQuality }}</span>
                         <span class="signal-history-value">{{ signalHistoryLatest.sinr }}</span>
@@ -368,6 +380,13 @@
                       </span>
                     </div>
                   </div>
+                </div>
+                <div v-else class="signal-history-empty">
+                  <span class="signal-history-empty-icon">
+                    <el-icon :size="22"><TrendCharts /></el-icon>
+                  </span>
+                  <div class="signal-history-empty-title">{{ signalHistoryEmptyState.title }}</div>
+                  <p class="signal-history-empty-desc">{{ signalHistoryEmptyState.desc }}</p>
                 </div>
               </section>
 
@@ -1252,7 +1271,8 @@ function cssVarColor(name, fallback) {
 const SIGNAL_RANGES = {
   rsrp: [-140, -30],
   rsrq: [-30, 10],
-  sinr: [-25, 35]
+  sinr: [-25, 35],
+  rssi: [-120, 0]
 }
 const SIGNAL_JUMP_LIMITS = {
   rsrp: 30,
@@ -1263,6 +1283,8 @@ function isSignalValueValid(metric, value) {
   if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value)))
     return false
   const range = SIGNAL_RANGES[metric]
+  if (!range)
+    return false
   const num = Number(value)
   return num >= range[0] && num <= range[1]
 }
@@ -1312,6 +1334,12 @@ function getSignalQuality(metric, value) {
     if (num >= 13) return { label: '良', tone: 'good' }
     if (num >= 0) return { label: '一般', tone: 'fair' }
     return { label: '差', tone: 'bad' }
+  }
+  if (metric === 'rssi') {
+    if (num >= -75) return { label: '信号强', tone: 'excellent' }
+    if (num >= -85) return { label: '信号良', tone: 'good' }
+    if (num >= -95) return { label: '信号偏弱', tone: 'fair' }
+    return { label: '信号弱', tone: 'weak' }
   }
   return { label: '-', tone: 'unknown' }
 }
@@ -1708,6 +1736,16 @@ export default {
     'status.routerTime'(val) {
       const routerMs = this.parseLocalTime(String(val))
       this.clockOffset = isNaN(routerMs) ? 0 : routerMs - Date.now()
+    },
+    // 信号历史数据有无变化时: 有数据后再初始化图表(空状态时图表容器未渲染), 无数据时销毁并退出放大态
+    signalHistoryHasData(hasData) {
+      if (hasData) {
+        this.setupSignalHistoryCharts()
+      } else {
+        this.disposeSignalHistoryCharts()
+        if (this.signalHistoryExpanded)
+          this.closeSignalHistoryExpand()
+      }
     }
   },
   computed: {
@@ -1793,8 +1831,128 @@ export default {
       this.nowTick
       return this.formatTimeAgo(this.status.timestamp)
     },
+    statusRatUpper() {
+      return String((this.status && this.status.rat) || '').trim().toUpperCase()
+    },
     isNoService() {
-      return this.status && this.status.hcsq && this.status.hcsq.sysmode === 'NOSERVICE'
+      const sysmode = String((this.status && this.status.hcsq && this.status.hcsq.sysmode) || '').trim().toUpperCase()
+      return sysmode === 'NOSERVICE' || this.statusRatUpper === 'NOSERVICE'
+    },
+    // 硬性不可用状态(已禁用/模组不存在/未插卡): 隐藏信号指标与历史图表, 展示空状态
+    signalHardBlockedState() {
+      if (!this.settings.enable) {
+        return {
+          key: 'disabled',
+          icon: 'SwitchButton',
+          title: '已禁用',
+          desc: '开启蜂窝链路后自动显示信号指标',
+          historyDesc: '开启蜂窝链路并连上网络后，将自动记录近 12 小时信号变化'
+        }
+      }
+      if (this.moduleExist === false) {
+        return {
+          key: 'no-module',
+          icon: 'Cpu',
+          title: '模组不存在',
+          desc: '未检测到蜂窝模组，请检查安装与供电',
+          historyDesc: '安装蜂窝模组并连上网络后，将自动记录近 12 小时信号变化'
+        }
+      }
+      if (this.isSimMissing()) {
+        return {
+          key: 'no-sim',
+          icon: 'Cellphone',
+          title: '未插卡',
+          desc: '插入 SIM 卡后自动显示信号指标',
+          historyDesc: '插入 SIM 卡并连上网络后，将自动记录近 12 小时信号变化'
+        }
+      }
+      return null
+    },
+    signalBlockedState() {
+      if (this.signalHardBlockedState)
+        return this.signalHardBlockedState
+      if (this.isNoService) {
+        return {
+          key: 'no-service',
+          icon: 'InfoFilled',
+          title: '无服务',
+          desc: '当前未驻留网络，暂无可用的信号指标',
+          historyDesc: '当前未驻留网络，连上网络后会自动记录近 12 小时信号变化'
+        }
+      }
+      return null
+    },
+    // 5G/LTE 面板可见性: 按实际网络制式展示, LTE 下不再出现"5G信号强度"面板
+    nrSignalPanelVisible() {
+      if (this.signalBlockedState)
+        return false
+      const rat = this.statusRatUpper
+      if (rat === 'NSA' || rat.indexOf('NR') !== -1 || rat === '7')
+        return true
+      if (rat.indexOf('LTE') !== -1 || rat === '3')
+        return false
+      return this.nrSignalItems.some(item => this.hasSignalMetricValue(item.value))
+    },
+    lteSignalPanelVisible() {
+      if (this.signalBlockedState)
+        return false
+      const rat = this.statusRatUpper
+      if (rat === 'NSA' || rat.indexOf('LTE') !== -1 || rat === '3')
+        return true
+      if (rat.indexOf('NR') !== -1 || rat === '7')
+        return false
+      return this.lteSignalItems.some(item => this.hasSignalMetricValue(item.value))
+    },
+    signalEmptyState() {
+      if (this.signalBlockedState)
+        return this.signalBlockedState
+      if (!this.nrSignalPanelVisible && !this.lteSignalPanelVisible) {
+        return {
+          key: 'no-data',
+          icon: 'InfoFilled',
+          title: '暂无信号数据',
+          desc: '等待模组上报信号指标'
+        }
+      }
+      return null
+    },
+    // 信号历史图表是否有可展示数据: 硬性不可用时即使残留旧采样也展示空状态
+    signalHistoryHasData() {
+      if (this.signalHardBlockedState)
+        return false
+      const samples = Array.isArray(this.signalHistory.samples) ? this.signalHistory.samples : []
+      return samples.some(item => item && ['rsrp', 'rsrq', 'sinr'].some(key => isSignalValueValid(key, item[key])))
+    },
+    signalHistoryEmptyState() {
+      if (this.signalHistoryHasData)
+        return null
+      if (this.signalHardBlockedState) {
+        return {
+          key: this.signalHardBlockedState.key,
+          title: this.signalHardBlockedState.title,
+          desc: this.signalHardBlockedState.historyDesc
+        }
+      }
+      if (this.isNoService) {
+        return {
+          key: 'no-service',
+          title: '无服务',
+          desc: '当前未驻留网络，连上网络后会自动记录近 12 小时信号变化'
+        }
+      }
+      if (this.signalHistoryLoading) {
+        return {
+          key: 'loading',
+          title: '加载中...',
+          desc: '正在读取近 12 小时的信号历史数据'
+        }
+      }
+      return {
+        key: 'no-data',
+        title: '暂无信号历史',
+        desc: '信号每 30 秒采样一次，连上网络后即可查看 RSRP / RSRQ / SINR 趋势'
+      }
     },
     // 实时状态页信号指标: 5G / LTE 指标项(标签、说明、单位、原始值、质量等级)
     nrSignalItems() {
@@ -2721,6 +2879,10 @@ export default {
       return 'info'
     },
     // sim卡状态可读性优化
+    hasSignalMetricValue(value) {
+      const text = String(value ?? '').trim()
+      return text !== '' && text !== '-'
+    },
     formatSimStatus(status) {
       const raw = String(status ?? '').trim()
       if (!raw)
@@ -3795,7 +3957,7 @@ export default {
 .signal-history-name {
   display: inline-flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 0;
   color: var(--oui-text-2);
   font-size: var(--oui-font-caption);
   font-weight: 600;
@@ -3892,6 +4054,48 @@ export default {
   border-radius: 50%;
 }
 
+.signal-history-card.is-empty {
+  cursor: default;
+}
+
+.signal-history-empty {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--oui-space-2);
+  min-height: 180px;
+  padding: var(--oui-space-5) var(--oui-space-4);
+  text-align: center;
+}
+
+.signal-history-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--el-fill-color-light);
+  color: var(--oui-text-3);
+}
+
+.signal-history-empty-title {
+  color: var(--oui-text-2);
+  font-size: var(--oui-font-body);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.signal-history-empty-desc {
+  max-width: 300px;
+  margin: 0;
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+  line-height: 1.6;
+}
+
 .status-identity {
   display: flex;
   flex-direction: column;
@@ -3952,23 +4156,26 @@ export default {
 }
 
 .signal-panel {
-  flex: 1 1 170px;
+  flex: 1 1 280px;
   min-width: 0;
 }
 
+.signal-panel-empty {
+  flex: 1 1 100%;
+}
+
 .signal-metrics {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(156px, 1fr));
   gap: var(--oui-space-2);
 }
 
 .signal-metric {
   display: flex;
-  flex: 1 1 68px;
   flex-direction: column;
   gap: 2px;
-  min-width: 68px;
-  max-width: 160px;
+  box-sizing: border-box;
+  min-width: 0;
   padding: 6px 10px;
   border-radius: var(--oui-radius);
   background: var(--el-fill-color-light);
@@ -3983,6 +4190,9 @@ export default {
 }
 
 .signal-metric-name {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 0;
   color: var(--oui-text-2);
   font-size: var(--oui-font-caption);
   font-weight: 600;
@@ -3991,11 +4201,10 @@ export default {
 }
 
 .signal-metric-desc {
-  overflow: hidden;
   color: var(--oui-text-3);
   font-size: 10px;
+  font-weight: 400;
   line-height: 1.3;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -4038,6 +4247,48 @@ export default {
 
 .signal-metric-quality.is-bad {
   color: #c0392b;
+}
+
+.signal-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--oui-space-3);
+  min-width: 0;
+  padding: var(--oui-space-3);
+  border-radius: var(--oui-radius);
+  background: var(--el-fill-color-light);
+}
+
+.signal-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--el-fill-color);
+  color: var(--oui-text-3);
+}
+
+.signal-empty-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.signal-empty-title {
+  color: var(--oui-text-2);
+  font-size: var(--oui-font-caption);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.signal-empty-desc {
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+  line-height: 1.5;
 }
 
 .traffic-panel {

@@ -4,6 +4,12 @@
    页面只消费 token/约定类, 不再各自定义一套样式。
    ========================================================================== */
 
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
 :root {
   /* 品牌色: 低饱和深蓝, 仅用于主操作与选中态 */
   --oui-brand: #1f4e79;
@@ -39,6 +45,7 @@
   --oui-radius-sm: 3px;
   --oui-radius: 4px;
   --oui-radius-card: 6px;
+  --oui-radius-lg: 10px;
   --oui-radius-full: 999px;
 
   /* 布局 */
@@ -49,8 +56,16 @@
   --oui-aside-w-collapsed: 64px;
   --oui-footer-h: 32px;
 
-  /* 浮层阴影: 仅弹层使用, 卡片一律无阴影 */
+  /* 浮层阴影: 仅弹层使用, 卡片一律无阴影; 登录入口卡片为局部例外 */
   --oui-shadow-pop: 0 6px 18px rgba(15, 23, 42, 0.12);
+  --oui-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 16px 36px -16px rgba(15, 23, 42, 0.2);
+
+  /* 登录页品牌面板 */
+  --oui-login-panel-bg: #1f4e79;
+  --oui-login-panel-bg-deep: #163b5c;
+  --oui-login-panel-text: #ffffff;
+  --oui-login-panel-text-muted: rgba(255, 255, 255, 0.78);
+  --oui-login-panel-border: rgba(255, 255, 255, 0.18);
 
   /* Element Plus 主色 */
   --el-color-primary: #1f4e79;
@@ -71,6 +86,9 @@ html.dark {
   --el-color-primary-light-9: #152532;
   --el-color-primary-dark-2: #70a3c9;
   --oui-shadow-pop: 0 6px 18px rgba(0, 0, 0, 0.45);
+  --oui-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 16px 36px -16px rgba(0, 0, 0, 0.55);
+  --oui-login-panel-bg: #1b4468;
+  --oui-login-panel-bg-deep: #0f2537;
 }
 
 /* --------------------------------------------------------------------------
