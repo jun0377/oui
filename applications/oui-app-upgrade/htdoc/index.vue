@@ -568,7 +568,8 @@ export default {
         const loading = this.$loading({
           lock: true,
           text: this.$t('Upgrading') + '...',
-          background: 'rgba(0, 0, 0, 0.7)'
+          background: 'rgba(0, 0, 0, 0.7)',
+          customClass: 'upgrade-loading'
         })
 
         this.$oui.reconnect().then(() => {
@@ -664,7 +665,8 @@ export default {
       const loading = this.$loading({
         lock: true,
         text: this.$t('Upgrading') + '...',
-        background: 'rgba(0, 0, 0, 0.7)'
+        background: 'rgba(0, 0, 0, 0.7)',
+        customClass: 'upgrade-loading'
       })
       this.$oui.reconnect().then(() => {
         loading.close()
@@ -839,5 +841,25 @@ export default {
 .remote-force-hint {
   font-size: var(--oui-font-caption);
   line-height: 1.4;
+}
+</style>
+
+<style>
+/* 升级 Loading 遮罩为深色半透明, Element Plus 默认使用主色(深蓝)绘制转圈和文字, 对比度不足几乎不可见, 改为白色高对比样式 */
+.upgrade-loading {
+  --el-loading-spinner-size: 48px;
+}
+
+.upgrade-loading .el-loading-spinner .path {
+  stroke: var(--el-color-white);
+  stroke-width: 3px;
+}
+
+.upgrade-loading .el-loading-spinner .el-loading-text {
+  margin-top: 10px;
+  color: var(--el-color-white);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
 }
 </style>
