@@ -1,0 +1,10 @@
+{
+    "en": {
+        "Debug": "Debug",
+        "Link health probe": "Link health probe"
+    },
+    "zh-CN": {
+        "Debug": "调试",
+        "Link health probe": "链路健康探测"
+    }
+}
