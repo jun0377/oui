@@ -32,25 +32,90 @@ local function service_running()
     return out ~= ''
 end
 
--- 当前链路探测实时状态（来自 tcp-probe 守护进程写入的 JSONL）
-function M.status(params)
-    local probes = {}
-    local file = io.open(STATUS_FILE, 'r')
-    if file then
-        for line in file:lines() do
-            line = line:match('^%s*(.-)%s*$')
-            if line:sub(1, 1) == '{' and line:sub(-1) == '}' then
-                local ok, obj = pcall(cjson.decode, line)
-                if ok and type(obj) == 'table' then
-                    probes[#probes + 1] = obj
-                end
+local function configured_interfaces()
+    local out = trim(exec('uci -q get tcp-probe.config.interfaces 2>/dev/null'))
+    local list = {}
+    local seen = {}
+    for item in out:gmatch('%S+') do
+        if item:match('^[%w_%-]+$') and item ~= 'omrvpn' and not seen[item] then
+            seen[item] = true
+            list[#list + 1] = item
+        end
+    end
+    return list
+end
+
+local function network_devices()
+    local devices = {}
+    local file = io.open('/etc/config/network', 'r')
+    if not file then
+        return devices
+    end
+    local iface = nil
+    for line in file:lines() do
+        local cfg = line:match('^config%s+([%w_%-]+)')
+        if cfg then
+            if cfg == 'interface' then
+                iface = line:match("^config%s+interface%s+['\"]?([%w_%-]+)")
+            else
+                iface = nil
+            end
+        elseif iface then
+            local dev = line:match("^%s*option%s+device%s+['\"]?([%w_%-/]+)")
+                or line:match("^%s*option%s+ifname%s+['\"]?([%w_%-/]+)")
+            if dev and not devices[iface] then
+                devices[iface] = dev
             end
         end
-        file:close()
+    end
+    file:close()
+    return devices
+end
+
+-- 当前链路探测实时状态（来自 tcp-probe 守护进程写入的 JSONL）
+function M.status(params)
+    local enabled = uci_enabled()
+    local probes = {}
+    local seen = {}
+    if enabled then
+        local file = io.open(STATUS_FILE, 'r')
+        if file then
+            for line in file:lines() do
+                line = line:match('^%s*(.-)%s*$')
+                if line:sub(1, 1) == '{' and line:sub(-1) == '}' then
+                    local ok, obj = pcall(cjson.decode, line)
+                    if ok and type(obj) == 'table' then
+                        if obj.name then
+                            seen[obj.name] = true
+                        end
+                        probes[#probes + 1] = obj
+                    end
+                end
+            end
+            file:close()
+        end
+        -- 已配置但当前未在线/未探测的接口也补齐离线占位，供页面绘制对应链路图表
+        local devices = network_devices()
+        for _, iface in ipairs(configured_interfaces()) do
+            if not seen[iface] then
+                seen[iface] = true
+                probes[#probes + 1] = {
+                    name = iface,
+                    iface = iface,
+                    device = devices[iface] or '',
+                    family = 'ipv4',
+                    state = 'down',
+                    loss_pct = 0.0,
+                    servers = {},
+                    ts = 0,
+                    configured = true
+                }
+            end
+        end
     end
     return {
         updated = os.time(),
-        enabled = uci_enabled(),
+        enabled = enabled,
         running = service_running(),
         probes = probes
     }
@@ -91,6 +156,11 @@ function M.history(params)
         where = ' WHERE ts > ' .. string.format('%d', math.floor(since))
     end
     local db = DB_DIR .. '/' .. link .. '.db'
+    local db_file = io.open(db, 'r')
+    if not db_file then
+        return { link = link, samples = {} }
+    end
+    db_file:close()
     local sql = 'SELECT ts,state,rtt_ms,rtt_ewma_ms,jitter_ms,loss_pct,retrans,unacked,cwnd,mss,pacing_mbps FROM samples' .. where .. ' ORDER BY id DESC LIMIT ' .. string.format('%d', limit) .. ';'
     local out = exec("sqlite3 -json '" .. db:gsub("'", "'\\''") .. "' \"" .. sql .. '" 2>/dev/null')
     local ok, data = pcall(cjson.decode, out)

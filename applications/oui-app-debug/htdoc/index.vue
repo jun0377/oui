@@ -107,7 +107,7 @@
           <div class="od-chart-title-wrap">
             <el-tag :type="tagType(p.state)" size="small">{{ stateLabel(p.state) }}</el-tag>
             <span class="oui-section-title">{{ displayName(p) }}</span>
-            <span class="od-chart-meta">{{ p.device || '-' }} · 采样 {{ sampleCounts[p.name] || 0 }} 点</span>
+            <span class="od-chart-meta">{{ p.device || '-' }} · 采样 {{ sampleCounts[p.name] || 0 }} 点 · 点击曲线放大</span>
           </div>
           <div class="od-legend" role="group" aria-label="指标显示切换">
             <button
@@ -134,22 +134,70 @@
           :style="{ flex: seg.weight }"
         ></span>
       </div>
-      <div class="od-band-legend">
-        <span><i class="bg-up"></i>在线</span>
-        <span><i class="bg-degraded"></i>降级</span>
-        <span><i class="bg-down"></i>离线</span>
-      </div>
     </el-card>
+
+    <el-dialog
+      v-model="zoomVisible"
+      class="od-zoom-dialog"
+      width="92%"
+      top="4vh"
+      @opened="initZoomChart"
+      @closed="closeZoomChart"
+    >
+      <template #header>
+        <div class="od-zoom-header">
+          <div class="od-chart-title-wrap">
+            <el-tag v-if="zoomProbe" :type="tagType(zoomProbe.state)" size="small">{{ stateLabel(zoomProbe.state) }}</el-tag>
+            <span class="oui-section-title">{{ zoomTitle }}</span>
+            <span class="od-chart-meta">{{ zoomMeta }}</span>
+          </div>
+          <div v-if="zoomProbe" class="od-legend" role="group" aria-label="放大图表指标显示切换">
+            <button
+              v-for="item in legendItems"
+              :key="item.key"
+              type="button"
+              class="od-legend-item"
+              :class="{ 'is-off': isHidden(zoomProbe.name, item.key) }"
+              :title="'点击显示/隐藏 ' + item.label"
+              @click="toggleSeries(zoomProbe.name, item.key)"
+            >
+              <i :style="{ background: item.color }"></i><span>{{ item.label }}</span>
+            </button>
+          </div>
+        </div>
+      </template>
+
+      <div v-if="zoomTarget === '__mos__'" class="od-mos-grade-legend">
+        <span v-for="g in mosGrades" :key="g.label" class="od-mos-grade-item">
+          <i :style="{ background: g.color }"></i>{{ g.label }}
+        </span>
+      </div>
+      <div class="od-zoom-hint">
+        <span>鼠标滚轮缩放横坐标比例尺 · 按住左键拖动平移 · 缩放限制：最短 1 秒，最长 1 小时</span>
+        <span v-if="zoomExtentText" class="od-zoom-extent">{{ zoomExtentText }}</span>
+      </div>
+      <div id="od-zoom-chart" class="od-zoom-chart"></div>
+      <template v-if="zoomProbe">
+        <div class="od-state-band" title="链路状态时间带">
+          <span
+            v-for="(seg, idx) in (segments[zoomProbe.name] || [])"
+            :key="idx"
+            :class="'seg ' + seg.state"
+            :style="{ flex: seg.weight }"
+          ></span>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script>
 import * as echarts from 'echarts/core'
 import { LineChart } from 'echarts/charts'
-import { GridComponent, TooltipComponent, TitleComponent, LegendComponent, MarkAreaComponent, AxisPointerComponent } from 'echarts/components'
+import { GridComponent, TooltipComponent, TitleComponent, LegendComponent, MarkAreaComponent, AxisPointerComponent, DataZoomComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 
-echarts.use([LineChart, GridComponent, TooltipComponent, TitleComponent, LegendComponent, MarkAreaComponent, AxisPointerComponent, CanvasRenderer])
+echarts.use([LineChart, GridComponent, TooltipComponent, TitleComponent, LegendComponent, MarkAreaComponent, AxisPointerComponent, DataZoomComponent, CanvasRenderer])
 
 const STATE_TEXT = { up: '在线', degraded: '降级', down: '离线' }
 const STATE_TAG = { up: 'success', degraded: 'warning', down: 'danger' }
@@ -157,6 +205,9 @@ const STATE_TAG = { up: 'success', degraded: 'warning', down: 'danger' }
 const HISTORY_WINDOW_SEC = 3600
 // 图表最多渲染的点数（1 小时 3600 点做降采样，降低浏览器重绘开销）
 const MAX_CHART_POINTS = 800
+// 放大图表时间轴滚轮缩放范围：1 秒 ~ 1 小时
+const ZOOM_MIN_SPAN_MS = 1000
+const ZOOM_MAX_SPAN_MS = 3600000
 const LEGEND_ITEMS = [
   { key: 'rtt', name: 'RTT', label: 'RTT', color: '#1f8fff' },
   { key: 'jitter', name: '抖动', label: '抖动', color: '#60a5fa' },
@@ -183,6 +234,17 @@ function formatClock(ts) {
     return '--'
   const d = new Date(ts * 1000)
   return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds())
+}
+
+function formatDuration(ms) {
+  const total = Math.max(1, Math.round(ms / 1000))
+  if (total >= 3600)
+    return '1 小时'
+  if (total < 60)
+    return total + ' 秒'
+  const mins = Math.floor(total / 60)
+  const secs = total % 60
+  return secs ? mins + ' 分 ' + secs + ' 秒' : mins + ' 分钟'
 }
 
 function cssVarColor(name, fallback) {
@@ -292,7 +354,30 @@ export default {
       polling: false,
       chartDirty: false,
       resizeHandler: null,
-      retryTimer: null
+      retryTimer: null,
+      zoomVisible: false,
+      zoomTarget: '',
+      zoomExtentText: ''
+    }
+  },
+  computed: {
+    zoomProbe() {
+      if (!this.zoomTarget || this.zoomTarget === '__mos__')
+        return null
+      return this.probes.find(p => p.name === this.zoomTarget) || null
+    },
+    zoomTitle() {
+      if (this.zoomTarget === '__mos__')
+        return 'MOS 指标/链路评分'
+      return this.zoomProbe ? this.displayName(this.zoomProbe) + ' · 放大图表' : '放大图表'
+    },
+    zoomMeta() {
+      if (this.zoomTarget === '__mos__')
+        return 'ITU-T G.107 E-model · 1~5（越接近 5 越好）'
+      const p = this.zoomProbe
+      if (!p)
+        return ''
+      return (p.device || '-') + ' · 采样 ' + (this.sampleCounts[p.name] || 0) + ' 点'
     }
   },
   created() {
@@ -300,6 +385,8 @@ export default {
     this.charts = {}
     this.histories = {}
     this.chartEmpty = {}
+    this.zoomChart = null
+    this.zoomRange = null
     this.mosSeriesKey = ''
     this.scrolling = false
     this.scrollTimer = null
@@ -322,6 +409,10 @@ export default {
     }
     window.addEventListener('scroll', this.scrollHandler, true)
     this.resizeHandler = () => {
+      if (this.zoomVisible) {
+        this.resizeZoomChart()
+        return
+      }
       const self = this
       Object.keys(this.charts).forEach(name => {
         const chart = self.charts[name]
@@ -369,6 +460,7 @@ export default {
       window.removeEventListener('resize', this.resizeHandler)
       this.resizeHandler = null
     }
+    this.disposeZoomChart()
     this.disposeCharts()
   },
   methods: {
@@ -438,6 +530,8 @@ export default {
         }
       })
       self.probes = probes
+      if (self.zoomTarget && (self.zoomTarget === '__mos__' ? !probes.length : !alive[self.zoomTarget]))
+        self.closeZoomDialog()
     },
     toggleDebug() {
       if (this.switching)
@@ -450,6 +544,7 @@ export default {
         self.justToggledAt = Date.now()
         self.debugEnabled = (res && res.enabled !== undefined) ? !!res.enabled : target
         if (!self.debugEnabled) {
+          self.closeZoomDialog()
           self.probes = []
           self.histories = {}
           self.sampleCounts = {}
@@ -659,6 +754,9 @@ export default {
         // 通过 ECharts 原生 legend 状态切换曲线显隐，避免每次点击重建整份 option
         chart.dispatchAction({ type: 'legendToggleSelect', name: item.name })
       }
+      if (this.zoomChart && item && this.zoomTarget === name) {
+        this.zoomChart.dispatchAction({ type: 'legendToggleSelect', name: item.name })
+      }
     },
     disposeCharts() {
       Object.keys(this.charts).forEach(name => {
@@ -667,6 +765,156 @@ export default {
           chart.dispose()
       })
       this.charts = {}
+    },
+    bindCardChartClick(chart, target) {
+      const self = this
+      chart.on('click', params => {
+        if (!params || params.componentType !== 'series')
+          return
+        const seriesName = String(params.seriesName || '')
+        if (!seriesName || seriesName.indexOf('__mos_band_') === 0)
+          return
+        self.openZoom(target)
+      })
+      // 点击任意绘图网格区域都打开放大弹窗（图例位于网格外，仍只切换显隐）
+      chart.getZr().on('click', e => {
+        if (!e || !self.isPointInChartGrid(chart, e.offsetX, e.offsetY))
+          return
+        self.openZoom(target)
+      })
+    },
+    isPointInChartGrid(chart, x, y) {
+      let option
+      try {
+        option = chart.getOption()
+      } catch {
+        return false
+      }
+      const series = (option && option.series) || []
+      for (let si = 0; si < series.length; si++) {
+        const s = series[si]
+        if (!s || s.type !== 'line')
+          continue
+        const name = String(s.name || '')
+        if (!name || name.indexOf('__mos_band_') === 0)
+          continue
+        if (chart.containPixel({ seriesIndex: si }, [x, y]))
+          return true
+      }
+      return false
+    },
+    openZoom(target) {
+      if (!target)
+        return
+      if (target !== '__mos__' && !this.probes.some(p => p.name === target))
+        return
+      if (this.zoomVisible && this.zoomTarget === target)
+        return
+      this.zoomTarget = target
+      this.zoomRange = null
+      this.zoomExtentText = ''
+      this.zoomVisible = true
+    },
+    closeZoomDialog() {
+      this.zoomVisible = false
+    },
+    initZoomChart() {
+      const self = this
+      self.$nextTick(() => {
+        window.requestAnimationFrame(() => {
+          const el = document.getElementById('od-zoom-chart')
+          if (!el || !self.zoomVisible || !el.clientWidth || !el.clientHeight)
+            return
+          self.disposeZoomChart()
+          self.zoomChart = echarts.init(el)
+          self.zoomRange = null
+          self.zoomExtentText = ''
+          self.zoomChart.on('dataZoom', params => {
+            const batch = (params && Array.isArray(params.batch)) ? params.batch : []
+            const item = batch.length ? batch[0] : params
+            if (item && typeof item.start === 'number' && typeof item.end === 'number')
+              self.zoomRange = { start: item.start, end: item.end }
+            self.updateZoomExtentText()
+          })
+          self.renderZoomChart(true)
+        })
+      })
+    },
+    resizeZoomChart() {
+      if (!this.zoomChart)
+        return
+      try {
+        this.zoomChart.resize()
+      } catch {
+        // 个别 ECharts 版本在容器尺寸变化时 resize 异常，回退重建
+        this.initZoomChart()
+        return
+      }
+      this.updateZoomChart()
+    },
+    renderZoomChart(notMerge) {
+      if (!this.zoomChart)
+        return
+      const el = document.getElementById('od-zoom-chart')
+      const height = el ? el.clientHeight : 0
+      if (this.zoomTarget === '__mos__') {
+        this.zoomChart.setOption(this.buildMosOption({ enlarged: true, height: height, zoomRange: this.zoomRange }), !!notMerge)
+        this.updateZoomExtentText()
+        return
+      }
+      const p = this.probes.find(item => item.name === this.zoomTarget)
+      if (!p) {
+        this.closeZoomDialog()
+        return
+      }
+      this.zoomChart.setOption(this.buildOption(p, { enlarged: true, height: height, zoomRange: this.zoomRange }), !!notMerge)
+      this.updateZoomExtentText()
+    },
+    updateZoomExtentText() {
+      if (!this.zoomChart || !this.zoomVisible) {
+        if (this.zoomExtentText)
+          this.zoomExtentText = ''
+        return
+      }
+      let extent = null
+      try {
+        const axis = this.zoomChart.getModel().getComponent('xAxis', 0)
+        const scale = axis && axis.axis && axis.axis.scale
+        if (scale)
+          extent = scale.getExtent()
+      } catch {
+        extent = null
+      }
+      if (!extent || !Number.isFinite(extent[0]) || !Number.isFinite(extent[1]) || extent[1] <= extent[0]) {
+        if (this.zoomExtentText)
+          this.zoomExtentText = ''
+        return
+      }
+      const text = '可视范围 ' + formatClock(extent[0] / 1000) + ' ~ ' + formatClock(extent[1] / 1000) + '（跨度 ' + formatDuration(extent[1] - extent[0]) + '）'
+      if (text !== this.zoomExtentText)
+        this.zoomExtentText = text
+    },
+    updateZoomChart() {
+      if (!this.zoomChart)
+        return
+      this.renderZoomChart(false)
+    },
+    disposeZoomChart() {
+      if (this.zoomChart) {
+        try {
+          this.zoomChart.dispose()
+        } catch {
+          // 忽略销毁异常
+        }
+        this.zoomChart = null
+      }
+    },
+    closeZoomChart() {
+      this.disposeZoomChart()
+      this.zoomTarget = ''
+      this.zoomRange = null
+      this.zoomExtentText = ''
+      this.updateCharts()
     },
     syncCharts() {
       const valid = {}
@@ -684,6 +932,7 @@ export default {
           if (this.charts[p.name])
             this.charts[p.name].dispose()
           this.charts[p.name] = echarts.init(el)
+          this.bindCardChartClick(this.charts[p.name], p.name)
         }
       })
       if (this.probes.length) {
@@ -698,6 +947,7 @@ export default {
             if (this.charts.__mos__)
               this.charts.__mos__.dispose()
             this.charts.__mos__ = echarts.init(mosEl)
+            this.bindCardChartClick(this.charts.__mos__, '__mos__')
           }
         }
       }
@@ -716,6 +966,10 @@ export default {
       }
     },
     updateCharts() {
+      if (this.zoomVisible && this.zoomTarget) {
+        this.updateZoomChart()
+        return
+      }
       const self = this
       this.probes.forEach(p => {
         const chart = self.charts[p.name]
@@ -795,7 +1049,9 @@ export default {
       }
       return downsampleData(data, MAX_CHART_POINTS)
     },
-    buildMosOption() {
+    buildMosOption(opts) {
+      const enlarged = !!(opts && opts.enlarged)
+      const zoomRange = opts && opts.zoomRange
       const textColor = cssVarColor('--el-text-color-regular', '#606266')
       const splitColor = cssVarColor('--el-border-color-lighter', '#ebeef5')
       let endTs = 0
@@ -819,9 +1075,11 @@ export default {
           data: this.computeMosSeries(p),
           lineStyle: { width: 2.2, color: color },
           itemStyle: { color: color },
+          triggerLineEvent: true,
           z: 2
         }
       })
+      const mosZoomable = enlarged && series.some(item => Array.isArray(item.data) && item.data.length > 1)
       // 用不同颜色的背景色带标识 MOS 分数区间（优秀/良好/一般/较差/极差）
       MOS_GRADES.forEach((g, idx) => {
         series.push({
@@ -842,13 +1100,30 @@ export default {
           }
         })
       })
-      return {
+      const xAxis = {
+        type: 'time',
+        axisLine: { lineStyle: { color: splitColor } },
+        axisLabel: {
+          color: textColor,
+          fontSize: enlarged ? 13 : 12,
+          formatter: value => {
+            const d = new Date(value)
+            return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds())
+          }
+        },
+        splitLine: { show: false }
+      }
+      if (!mosZoomable) {
+        xAxis.min = minTs * 1000
+        xAxis.max = maxTs * 1000
+      }
+      const option = {
         animation: false,
         title: {
           text: 'MOS 趋势（1~5）',
           left: 0,
           top: 2,
-          textStyle: { color: textColor, fontSize: 12, fontWeight: 600 }
+          textStyle: { color: textColor, fontSize: enlarged ? 14 : 12, fontWeight: 600 }
         },
         tooltip: {
           trigger: 'axis',
@@ -874,23 +1149,12 @@ export default {
           icon: 'roundRect',
           itemWidth: 12,
           itemHeight: 4,
-          textStyle: { color: textColor }
+          textStyle: { color: textColor, fontSize: enlarged ? 13 : 12 }
         },
-        grid: { left: 50, right: 26, top: 40, bottom: 42 },
-        xAxis: {
-          type: 'time',
-          min: minTs * 1000,
-          max: maxTs * 1000,
-          axisLine: { lineStyle: { color: splitColor } },
-          axisLabel: {
-            color: textColor,
-            formatter: value => {
-              const d = new Date(value)
-              return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds())
-            }
-          },
-          splitLine: { show: false }
-        },
+        grid: enlarged
+          ? { left: 64, right: 34, top: 62, bottom: 54 }
+          : { left: 50, right: 26, top: 40, bottom: 42 },
+        xAxis: xAxis,
         yAxis: {
           type: 'value',
           min: 1,
@@ -905,7 +1169,7 @@ export default {
               return grade ? '{mos_grade_' + idx + '|' + grade.name + '}' : String(value)
             },
             rich: MOS_GRADES.reduce((rich, g, idx) => {
-              rich['mos_grade_' + idx] = { color: g.color, fontSize: 12, fontWeight: 600 }
+              rich['mos_grade_' + idx] = { color: g.color, fontSize: enlarged ? 13 : 12, fontWeight: 600 }
               return rich
             }, {})
           },
@@ -913,8 +1177,27 @@ export default {
         },
         series: series
       }
+      if (enlarged) {
+        option.dataZoom = [{
+          type: 'inside',
+          xAxisIndex: [0],
+          filterMode: 'filter',
+          zoomOnMouseWheel: true,
+          moveOnMouseWheel: false,
+          moveOnMouseMove: true,
+          throttle: 50,
+          minValueSpan: ZOOM_MIN_SPAN_MS,
+          maxValueSpan: ZOOM_MAX_SPAN_MS,
+          start: zoomRange ? zoomRange.start : 0,
+          end: zoomRange ? zoomRange.end : 100
+        }]
+      }
+      return option
     },
-    buildOption(p) {
+    buildOption(p, opts) {
+      const enlarged = !!(opts && opts.enlarged)
+      const zoomRange = opts && opts.zoomRange
+      const chartHeight = (opts && opts.height) || 540
       const samples = this.histories[p.name] || []
       const empty = !samples.length
       const hidden = this.ensureHidden(p.name)
@@ -952,20 +1235,54 @@ export default {
       })
       const xMin = (minTs < maxTs ? minTs : maxTs - 60) * 1000
       const xMax = maxTs * 1000
+      const zoomable = enlarged && list.length > 1
+      const leftMargin = enlarged ? 66 : 58
+      const rightMargin = enlarged ? 74 : 62
+      let grids
+      let titleTops
+      if (enlarged) {
+        const topPad = 48
+        const bottomPad = 34
+        const gap = 46
+        const usable = Math.max(300, chartHeight - topPad - bottomPad - gap * 2)
+        const h0 = Math.round(usable * 0.36)
+        const h1 = Math.round(usable * 0.36)
+        const h2 = Math.max(70, usable - h0 - h1)
+        const top0 = topPad
+        const top1 = top0 + h0 + gap
+        const top2 = top1 + h1 + gap
+        grids = [
+          { left: leftMargin, right: rightMargin, top: top0, height: h0 },
+          { left: leftMargin, right: rightMargin, top: top1, height: h1 },
+          { left: leftMargin, right: rightMargin, top: top2, height: h2 }
+        ]
+        titleTops = [top0 - 28, top1 - 28, top2 - 28]
+      } else {
+        grids = [
+          { left: leftMargin, right: rightMargin, top: 40, height: 120 },
+          { left: leftMargin, right: rightMargin, top: 208, height: 120 },
+          { left: leftMargin, right: rightMargin, top: 376, height: 96 }
+        ]
+        titleTops = [12, 180, 348]
+      }
+      const axisFontSize = enlarged ? 13 : 12
       const makeXAxis = (gridIndex, showLabels) => {
         const axis = {
           type: 'time',
           gridIndex: gridIndex,
-          min: xMin,
-          max: xMax,
           axisLine: { lineStyle: { color: splitColor } },
           axisTick: { show: showLabels },
           axisLabel: { show: false },
           splitLine: { show: false }
         }
+        if (!zoomable) {
+          axis.min = xMin
+          axis.max = xMax
+        }
         if (showLabels) {
           axis.axisLabel = {
             color: textColor,
+            fontSize: axisFontSize,
             formatter: value => {
               const d = new Date(value)
               return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds())
@@ -978,7 +1295,7 @@ export default {
         const axis = {
           type: 'value',
           gridIndex: gridIndex,
-          axisLabel: { color: textColor, formatter: formatter || '{value}' },
+          axisLabel: { color: textColor, fontSize: axisFontSize, formatter: formatter || '{value}' },
           splitLine: { lineStyle: { color: splitColor } }
         }
         if (minV !== null && minV !== undefined)
@@ -992,7 +1309,7 @@ export default {
           type: 'value',
           gridIndex: gridIndex,
           position: 'right',
-          axisLabel: { color: textColor, formatter: formatter || '{value}' },
+          axisLabel: { color: textColor, fontSize: axisFontSize, formatter: formatter || '{value}' },
           splitLine: { show: false }
         }
         if (minV !== null && minV !== undefined)
@@ -1031,7 +1348,8 @@ export default {
           + '</div>'
       }
 
-      return {
+      const titleFontSize = enlarged ? 14 : 12
+      const option = {
         animation: false,
         legend: {
           show: false,
@@ -1039,14 +1357,14 @@ export default {
           selected: selectedMap
         },
         title: [
-          { text: '延迟与抖动（ms）', left: 58, top: 12, textStyle: { color: textColor, fontSize: 12, fontWeight: 600 } },
-          { text: '拥塞窗口（段）与发送速率（Mbps）', left: 58, top: 180, textStyle: { color: textColor, fontSize: 12, fontWeight: 600 } },
-          { text: '重传（次/采样）与丢包（%）', left: 58, top: 348, textStyle: { color: textColor, fontSize: 12, fontWeight: 600 } }
+          { text: '延迟与抖动（ms）', left: leftMargin, top: titleTops[0], textStyle: { color: textColor, fontSize: titleFontSize, fontWeight: 600 } },
+          { text: '拥塞窗口（段）与发送速率（Mbps）', left: leftMargin, top: titleTops[1], textStyle: { color: textColor, fontSize: titleFontSize, fontWeight: 600 } },
+          { text: '重传（次/采样）与丢包（%）', left: leftMargin, top: titleTops[2], textStyle: { color: textColor, fontSize: titleFontSize, fontWeight: 600 } }
         ].concat(empty ? [{
           text: '暂无历史采样数据',
           left: 'center',
           top: 'middle',
-          textStyle: { color: emptyColor, fontSize: 13, fontWeight: 'normal' }
+          textStyle: { color: emptyColor, fontSize: enlarged ? 15 : 13, fontWeight: 'normal' }
         }] : []),
         axisPointer: {
           type: 'line',
@@ -1058,11 +1376,7 @@ export default {
           confine: true,
           formatter: tooltipFormatter
         },
-        grid: [
-          { left: 58, right: 62, top: 40, height: 120 },
-          { left: 58, right: 62, top: 208, height: 120 },
-          { left: 58, right: 62, top: 376, height: 96 }
-        ],
+        grid: grids,
         xAxis: [
           makeXAxis(0, false),
           makeXAxis(1, false),
@@ -1079,6 +1393,7 @@ export default {
           {
             name: 'RTT',
             type: 'line',
+            triggerLineEvent: true,
             xAxisIndex: 0,
             yAxisIndex: 0,
             smooth: 0.25,
@@ -1101,6 +1416,7 @@ export default {
           {
             name: '抖动',
             type: 'line',
+            triggerLineEvent: true,
             xAxisIndex: 0,
             yAxisIndex: 0,
             smooth: 0.25,
@@ -1113,6 +1429,7 @@ export default {
           {
             name: 'CWND',
             type: 'line',
+            triggerLineEvent: true,
             xAxisIndex: 1,
             yAxisIndex: 1,
             step: 'end',
@@ -1126,6 +1443,7 @@ export default {
           {
             name: 'Pacing',
             type: 'line',
+            triggerLineEvent: true,
             xAxisIndex: 1,
             yAxisIndex: 2,
             smooth: 0.2,
@@ -1138,6 +1456,7 @@ export default {
           {
             name: '重传',
             type: 'line',
+            triggerLineEvent: true,
             xAxisIndex: 2,
             yAxisIndex: 3,
             step: 'middle',
@@ -1151,6 +1470,7 @@ export default {
           {
             name: '丢包',
             type: 'line',
+            triggerLineEvent: true,
             xAxisIndex: 2,
             yAxisIndex: 4,
             smooth: 0.2,
@@ -1162,6 +1482,22 @@ export default {
           }
         ]
       }
+      if (enlarged) {
+        option.dataZoom = [{
+          type: 'inside',
+          xAxisIndex: [0, 1, 2],
+          filterMode: 'filter',
+          zoomOnMouseWheel: true,
+          moveOnMouseWheel: false,
+          moveOnMouseMove: true,
+          throttle: 50,
+          minValueSpan: ZOOM_MIN_SPAN_MS,
+          maxValueSpan: ZOOM_MAX_SPAN_MS,
+          start: zoomRange ? zoomRange.start : 0,
+          end: zoomRange ? zoomRange.end : 100
+        }]
+      }
+      return option
     },
     stateClass(state) {
       if (state === 'up')
@@ -1393,27 +1729,146 @@ export default {
 .omr-debug-page .od-state-band .seg.degraded { background: #d89a12; }
 .omr-debug-page .od-state-band .seg.down { background: #d65a5a; }
 
-.omr-debug-page .od-band-legend {
+.od-zoom-dialog {
+  max-width: 1480px;
+}
+
+.od-zoom-dialog .el-dialog__body {
+  padding-top: 8px;
+}
+
+.od-zoom-dialog .od-zoom-header {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  margin-top: 6px;
+  flex-wrap: wrap;
+  padding-right: 28px;
+}
+
+.od-zoom-dialog .od-chart-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.od-zoom-dialog .od-chart-meta {
+  color: var(--oui-text-3, var(--el-text-color-secondary));
+  font-size: var(--oui-font-caption, 12px);
+  font-weight: 400;
+}
+
+.od-zoom-dialog .od-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.od-zoom-dialog .od-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--oui-radius, 4px);
+  background: var(--el-bg-color);
+  color: var(--oui-text-2, var(--el-text-color-regular));
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: opacity 0.15s ease, border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.od-zoom-dialog .od-legend-item:hover {
+  border-color: var(--el-color-primary-light-5);
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+
+.od-zoom-dialog .od-legend-item i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 2px;
+}
+
+.od-zoom-dialog .od-legend-item.is-off {
+  opacity: 0.45;
+  background: var(--el-fill-color-light);
+  text-decoration: line-through;
+}
+
+.od-zoom-dialog .od-zoom-hint {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
   color: var(--oui-text-3, var(--el-text-color-secondary));
   font-size: var(--oui-font-caption, 12px);
 }
 
-.omr-debug-page .od-band-legend i {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 4px;
-  border-radius: 2px;
-  vertical-align: 0;
+.od-zoom-dialog .od-zoom-extent {
+  color: var(--oui-text-2, var(--el-text-color-regular));
+  font-variant-numeric: tabular-nums;
 }
 
-.omr-debug-page .od-band-legend .bg-up { background: #2f9e76; }
-.omr-debug-page .od-band-legend .bg-degraded { background: #d89a12; }
-.omr-debug-page .od-band-legend .bg-down { background: #d65a5a; }
+.od-zoom-dialog .od-zoom-chart {
+  width: 100%;
+  height: 68vh;
+  min-height: 480px;
+  max-height: 720px;
+}
+
+.od-zoom-dialog .od-mos-grade-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-bottom: 6px;
+  color: var(--oui-text-2, var(--el-text-color-regular));
+  font-size: 12px;
+}
+
+.od-zoom-dialog .od-mos-grade-item {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.od-zoom-dialog .od-mos-grade-item i {
+  display: inline-block;
+  width: 14px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+
+.od-zoom-dialog .od-state-band {
+  display: flex;
+  width: 100%;
+  height: 8px;
+  margin-top: 8px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--el-fill-color, #f0f2f5);
+}
+
+.od-zoom-dialog .od-state-band .seg {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+}
+
+.od-zoom-dialog .od-state-band .seg.up { background: #2f9e76; }
+.od-zoom-dialog .od-state-band .seg.degraded { background: #d89a12; }
+.od-zoom-dialog .od-state-band .seg.down { background: #d65a5a; }
 
 @media (max-width: 900px) {
   .omr-debug-page .od-legend {
