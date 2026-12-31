@@ -107,9 +107,9 @@
           <div class="od-chart-title-wrap">
             <el-tag :type="tagType(p.state)" size="small">{{ stateLabel(p.state) }}</el-tag>
             <span class="oui-section-title">{{ displayName(p) }}</span>
-            <span class="od-chart-meta">{{ p.device || '-' }} · 采样 {{ sampleCounts[p.name] || 0 }} 点 · 点击曲线放大</span>
+            <span class="od-chart-meta">{{ p.device || '-' }} · 采样 {{ sampleCounts[p.name] || 0 }} 点<template v-if="showProbeChart(p)"> · 点击曲线放大</template></span>
           </div>
-          <div class="od-legend" role="group" aria-label="指标显示切换">
+          <div v-if="showProbeChart(p)" class="od-legend" role="group" aria-label="指标显示切换">
             <button
               v-for="item in legendItems"
               :key="item.key"
@@ -125,7 +125,11 @@
         </div>
       </template>
 
-      <div :id="'od-chart-' + p.name" class="od-chart"></div>
+      <div v-if="showProbeChart(p)" :id="'od-chart-' + p.name" class="od-chart"></div>
+      <div v-else class="od-chart-compact">
+        <span class="od-chart-compact-title">{{ p.state === 'down' ? '链路当前离线，暂不绘制曲线' : '暂无可探测数据，暂不绘制曲线' }}</span>
+        <span>{{ p.state === 'down' ? '恢复在线后自动显示图表' : '收到采样数据后自动显示图表' }}</span>
+      </div>
       <div class="od-state-band" title="链路状态时间带">
         <span
           v-for="(seg, idx) in (segments[p.name] || [])"
@@ -378,6 +382,20 @@ export default {
       if (!p)
         return ''
       return (p.device || '-') + ' · 采样 ' + (this.sampleCounts[p.name] || 0) + ' 点'
+    },
+    chartVisibilityKey() {
+      return this.probes.map(p => p.name + ':' + (this.showProbeChart(p) ? '1' : '0')).join('|')
+    }
+  },
+  watch: {
+    chartVisibilityKey() {
+      const self = this
+      self.$nextTick(() => {
+        window.requestAnimationFrame(() => {
+          if (!self.stopped)
+            self.syncCharts()
+        })
+      })
     }
   },
   created() {
@@ -1515,6 +1533,13 @@ export default {
     displayName(p) {
       return p && p.name === 'omrvpn' ? '聚合隧道' : (p ? p.name : '')
     },
+    showProbeChart(p) {
+      if (!p || !p.name)
+        return false
+      if (this.stateClass(p.state) === 'down')
+        return false
+      return (this.sampleCounts[p.name] || 0) > 0
+    },
     primaryServer(p) {
       return (p && p.servers && p.servers.length) ? p.servers[0] : {}
     },
@@ -1707,6 +1732,26 @@ export default {
 .omr-debug-page .od-chart {
   width: 100%;
   height: 540px;
+}
+
+.omr-debug-page .od-chart-compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px dashed var(--el-border-color);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.omr-debug-page .od-chart-compact-title {
+  color: var(--el-text-color-regular);
+  font-weight: 500;
 }
 
 .omr-debug-page .od-state-band {
