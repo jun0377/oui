@@ -8,7 +8,7 @@ local UCI_SEC = 'mqtt'
 local SERVICE = '/etc/init.d/mqtt-client'
 
 -- 守护进程写入的运行状态(键值对): state/last_ok/last_ts/reporting/broker
-local STATE_FILE = '/tmp/mqtt-client.state'
+local STATE_FILE = '/var/run/mqtt/mqtt-client.state'
 -- 客户端日志文件, 由 mqtt-client 脚本写入
 local LOG_FILE = '/var/log/mqtt.log'
 local LOG_FILE_OLD = '/var/log/mqtt.log.1'
@@ -273,6 +273,23 @@ function M.get_status()
 
     local state = parse_kv(STATE_FILE) or {}
     local reporting = enabled and status == 'connected' and state.reporting == '1'
+    local reason = ''
+    if status ~= 'connected' then
+        reason = trim(state.reason or '')
+        if reason == '' then
+            if status == 'no_network' then
+                reason = 'no_route'
+            elseif status == 'auth_failed' then
+                reason = 'auth'
+            elseif status == 'cert_error' then
+                reason = 'cert'
+            elseif status == 'unreachable' then
+                reason = 'unreachable'
+            elseif status == 'failed' then
+                reason = 'failed'
+            end
+        end
+    end
 
     return {
         enable = enabled,
@@ -280,7 +297,8 @@ function M.get_status()
         status = status,
         connected = status == 'connected',
         reporting = reporting,
-        broker = state.broker or ''
+        broker = state.broker or '',
+        reason = reason
     }
 end
 

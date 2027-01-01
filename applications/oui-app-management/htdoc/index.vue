@@ -33,6 +33,7 @@
                   <span class="oui-metric-meta">
                     {{ $t('上报状态') }}: {{ overview.reporting ? $t('上报中') : $t('未上报') }}
                   </span>
+                  <span v-if="statusReason" class="oui-metric-meta mgmt-status-reason">{{ statusReason }}</span>
                 </div>
               </div>
             </section>
@@ -219,6 +220,9 @@ export default {
         serverAddr: '',
         // 控制通道状态: not_running/no_network/connecting/connected/auth_failed/cert_error/unreachable/failed
         status: 'not_running',
+        // 简短失败原因码与 broker 地址, 用于连接状态提示
+        reason: '',
+        broker: '',
         // 是否正在上报状态/遥测
         reporting: false
       },
@@ -290,6 +294,36 @@ export default {
         label: this.$t(meta.label),
         className: meta.className
       }
+    },
+    statusReason() {
+      const status = this.overview.status
+      if (!status || status === 'connected' || status === 'not_running')
+        return ''
+      if (status === 'connecting' && !this.overview.reason)
+        return ''
+      const addr = this.overview.broker || this.overview.serverAddr || ''
+      switch (this.overview.reason) {
+      case 'server_public_ip_unset':
+        return this.$t('服务器公网IP未设置')
+      case 'auth':
+        return this.$t('认证失败')
+      case 'cert':
+        return this.$t('证书错误')
+      case 'dns':
+        return this.$t('域名解析失败 {addr}', { addr })
+      case 'refused':
+        return this.$t('服务器拒绝连接 {addr}', { addr })
+      case 'timeout':
+        return this.$t('连接超时 {addr}', { addr })
+      case 'no_route':
+        return this.$t('无可用默认路由')
+      case 'unreachable':
+        return this.$t('无法连接 {addr}', { addr })
+      default:
+        if (status === 'no_network')
+          return this.$t('无可用默认路由')
+        return addr ? this.$t('无法连接 {addr}', { addr }) : this.$t('连接失败')
+      }
     }
   },
   methods: {
@@ -352,9 +386,13 @@ export default {
         }
         this.overview.status = st.status || 'failed'
         this.overview.reporting = !!st.reporting
+        this.overview.reason = st.reason || ''
+        this.overview.broker = st.broker || ''
       }).catch(() => {
         this.overview.status = 'failed'
         this.overview.reporting = false
+        this.overview.reason = ''
+        this.overview.broker = ''
       })
     },
     // 读取服务器控制指令历史(最新在前)
