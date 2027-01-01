@@ -4,13 +4,6 @@
       <div class="oui-page-heading">
         <h1 class="oui-page-title">调试</h1>
       </div>
-      <div class="oui-page-actions">
-        <el-button
-          :type="debugEnabled ? 'default' : 'primary'"
-          :loading="switching"
-          @click="toggleDebug"
-        >{{ debugEnabled ? '关闭调试' : '启用调试' }}</el-button>
-      </div>
     </div>
 
     <el-card shadow="never">
@@ -20,7 +13,7 @@
 
       <el-empty
         v-if="!loading && probes.length === 0"
-        :description="probeError || (debugEnabled ? '暂无 tcp-probe 状态数据，请确认 tcp-probe 服务已启动' : '调试未启用，点击右上角「启用调试」后开始采集')"
+        :description="probeError || '暂无 tcp-probe 状态数据，请确认 tcp-probe 服务已启动'"
         :image-size="60"
       />
       <el-table v-else :data="probes" size="small" class="od-table">
@@ -349,10 +342,7 @@ export default {
       legendItems: LEGEND_ITEMS,
       mosGrades: MOS_GRADES,
       loading: true,
-      debugEnabled: false,
       probeError: '',
-      switching: false,
-      justToggledAt: 0,
       stopped: true,
       statusTimer: null,
       chartTimer: null,
@@ -552,47 +542,6 @@ export default {
       if (self.zoomTarget && (self.zoomTarget === '__mos__' ? !probes.length : !alive[self.zoomTarget]))
         self.closeZoomDialog()
     },
-    toggleDebug() {
-      if (this.switching)
-        return
-      const self = this
-      const target = !this.debugEnabled
-      this.switching = true
-      this.justToggledAt = Date.now()
-      return this.$oui.call('tcp_probe', 'control', { enable: target }).then(res => {
-        self.justToggledAt = Date.now()
-        self.debugEnabled = (res && res.enabled !== undefined) ? !!res.enabled : target
-        if (!self.debugEnabled) {
-          self.closeZoomDialog()
-          self.probes = []
-          self.histories = {}
-          self.sampleCounts = {}
-          self.segments = {}
-          self.disposeCharts()
-          self.loading = false
-        } else {
-          self.loading = true
-          setTimeout(() => {
-            if (!self.stopped)
-              self.bootstrap()
-          }, 500)
-        }
-      }).catch(err => {
-        const status = err && err.response && err.response.status
-        let msg = '设置失败'
-        if (status === 404)
-          msg = '调试服务接口不存在，请确认路由器固件已包含 oui-app-debug'
-        else if (status === 401)
-          msg = '未登录或会话已过期，请重新登录'
-        else if (status === 403)
-          msg = '没有权限执行该操作'
-        else if (err && err.message)
-          msg = '设置失败: ' + err.message
-        self.$message.error(msg)
-      }).finally(() => {
-        self.switching = false
-      })
-    },
     extractSamples(h) {
       const samples = (h && Array.isArray(h.samples)) ? h.samples.slice() : []
       samples.sort((a, b) => a.ts - b.ts)
@@ -636,7 +585,6 @@ export default {
       const self = this
       return this.$oui.call('tcp_probe', 'status').then(res => {
         self.probeError = ''
-        self.debugEnabled = (res && res.enabled !== undefined) ? !!res.enabled : true
         const probes = self.sortProbes(res)
         self.applyProbes(probes)
         const tasks = probes.map(p => {
@@ -701,18 +649,10 @@ export default {
     pollStatus() {
       if (this.polling || this.stopped)
         return Promise.resolve()
-      if (Date.now() - this.justToggledAt < 1200)
-        return Promise.resolve()
       this.polling = true
       const self = this
       return this.$oui.call('tcp_probe', 'status').then(res => {
         self.probeError = ''
-        self.debugEnabled = (res && res.enabled !== undefined) ? !!res.enabled : self.debugEnabled
-        if (!self.debugEnabled) {
-          if (self.probes.length)
-            self.applyProbes([])
-          return
-        }
         const wasEmpty = self.probes.length === 0
         const prevNames = {}
         self.probes.forEach(p => {

@@ -20,11 +20,8 @@ local function trim(value)
 end
 
 local function uci_enabled()
-    local out = trim(exec('uci -q get tcp-probe.config.enable 2>/dev/null'))
-    if out == '' then
-        return true
-    end
-    return out ~= '0'
+    -- tcp-probe 作为常驻守护进程运行，不再通过开关关闭
+    return true
 end
 
 local function service_running()
@@ -123,19 +120,11 @@ function M.status(params)
     }
 end
 
--- 启用/关闭调试探测：关闭后停止 tcp-probe 进程；开机由 init 脚本 boot() 重置为关闭
+-- tcp-probe 常驻守护进程，不再支持通过页面关闭
 function M.control(params)
-    local enable = params and params.enable
-    local on = (enable == true or enable == 1 or enable == '1' or enable == 'true')
-    local val = on and '1' or '0'
-    exec("uci -q set tcp-probe.config.enable='" .. val .. "' && uci -q commit tcp-probe")
-    if on then
-        os.execute('/etc/init.d/tcp-probe enable >/dev/null 2>&1; /etc/init.d/tcp-probe start >/dev/null 2>&1')
-    else
-        -- 保留 rc.d 链接，确保下次开机仍会执行 boot() 将开关重置为关闭
-        os.execute('/etc/init.d/tcp-probe enable >/dev/null 2>&1; /etc/init.d/tcp-probe stop >/dev/null 2>&1')
-    end
-    return { enabled = on, running = service_running() }
+    exec("uci -q set tcp-probe.config.enable='1' && uci -q commit tcp-probe")
+    os.execute('/etc/init.d/tcp-probe enable >/dev/null 2>&1; /etc/init.d/tcp-probe start >/dev/null 2>&1')
+    return { enabled = true, running = service_running() }
 end
 
 -- 单链路历史采样（读取 /opt/db/tcp-probe/<link>.db）
