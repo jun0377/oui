@@ -20,7 +20,7 @@
 
       <el-empty
         v-if="!loading && probes.length === 0"
-        :description="debugEnabled ? '暂无 tcp-probe 状态数据，请确认 tcp-probe 服务已启动' : '调试未启用，点击右上角「启用调试」后开始采集'"
+        :description="probeError || (debugEnabled ? '暂无 tcp-probe 状态数据，请确认 tcp-probe 服务已启动' : '调试未启用，点击右上角「启用调试」后开始采集')"
         :image-size="60"
       />
       <el-table v-else :data="probes" size="small" class="od-table">
@@ -38,9 +38,9 @@
             <span class="od-num oui-mono od-mos" :class="mosClass(row)">{{ mosText(row) }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="78">
+        <el-table-column label="状态" width="92">
           <template #default="{ row }">
-            <el-tag :type="tagType(row.state)" size="small">{{ stateLabel(row.state) }}</el-tag>
+            <el-tag :type="tagType(row.state, row.unprobeable)" size="small">{{ stateLabel(row.state, row.unprobeable) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="RTT/ms" width="88" align="right">
@@ -105,7 +105,7 @@
       <template #header>
         <div class="od-card-header">
           <div class="od-chart-title-wrap">
-            <el-tag :type="tagType(p.state)" size="small">{{ stateLabel(p.state) }}</el-tag>
+            <el-tag :type="tagType(p.state, p.unprobeable)" size="small">{{ stateLabel(p.state, p.unprobeable) }}</el-tag>
             <span class="oui-section-title">{{ displayName(p) }}</span>
             <span class="od-chart-meta">{{ p.device || '-' }} · 采样 {{ sampleCounts[p.name] || 0 }} 点<template v-if="showProbeChart(p)"> · 点击曲线放大</template></span>
           </div>
@@ -127,8 +127,8 @@
 
       <div v-if="showProbeChart(p)" :id="'od-chart-' + p.name" class="od-chart"></div>
       <div v-else class="od-chart-compact">
-        <span class="od-chart-compact-title">{{ p.state === 'down' ? '链路当前离线，暂不绘制曲线' : '暂无可探测数据，暂不绘制曲线' }}</span>
-        <span>{{ p.state === 'down' ? '恢复在线后自动显示图表' : '收到采样数据后自动显示图表' }}</span>
+        <span class="od-chart-compact-title">{{ p.unprobeable ? '服务器未启用链路探测，无法探测' : (p.state === 'down' ? '链路当前离线，暂不绘制曲线' : '暂无可探测数据，暂不绘制曲线') }}</span>
+        <span>{{ p.unprobeable ? '请升级服务器或检查 tcp-probe 服务' : (p.state === 'down' ? '恢复在线后自动显示图表' : '收到采样数据后自动显示图表') }}</span>
       </div>
       <div class="od-state-band" title="链路状态时间带">
         <span
@@ -151,7 +151,7 @@
       <template #header>
         <div class="od-zoom-header">
           <div class="od-chart-title-wrap">
-            <el-tag v-if="zoomProbe" :type="tagType(zoomProbe.state)" size="small">{{ stateLabel(zoomProbe.state) }}</el-tag>
+            <el-tag v-if="zoomProbe" :type="tagType(zoomProbe.state, zoomProbe.unprobeable)" size="small">{{ stateLabel(zoomProbe.state, zoomProbe.unprobeable) }}</el-tag>
             <span class="oui-section-title">{{ zoomTitle }}</span>
             <span class="od-chart-meta">{{ zoomMeta }}</span>
           </div>
@@ -203,8 +203,8 @@ import { CanvasRenderer } from 'echarts/renderers'
 
 echarts.use([LineChart, GridComponent, TooltipComponent, TitleComponent, LegendComponent, MarkAreaComponent, AxisPointerComponent, DataZoomComponent, CanvasRenderer])
 
-const STATE_TEXT = { up: '在线', degraded: '降级', down: '离线' }
-const STATE_TAG = { up: 'success', degraded: 'warning', down: 'danger' }
+const STATE_TEXT = { up: '在线', degraded: '降级', down: '离线', unprobeable: '无法探测' }
+const STATE_TAG = { up: 'success', degraded: 'warning', down: 'danger', unprobeable: 'info' }
 // 固定展示最近 1 小时采样（与 UCI 默认 sample_interval_ms=1000 / sample_max=3600 对应）
 const HISTORY_WINDOW_SEC = 3600
 // 图表最多渲染的点数（1 小时 3600 点做降采样，降低浏览器重绘开销）
@@ -350,6 +350,7 @@ export default {
       mosGrades: MOS_GRADES,
       loading: true,
       debugEnabled: false,
+      probeError: '',
       switching: false,
       justToggledAt: 0,
       stopped: true,
@@ -576,7 +577,19 @@ export default {
               self.bootstrap()
           }, 500)
         }
-      }).catch(() => {}).finally(() => {
+      }).catch(err => {
+        const status = err && err.response && err.response.status
+        let msg = '设置失败'
+        if (status === 404)
+          msg = '调试服务接口不存在，请确认路由器固件已包含 oui-app-debug'
+        else if (status === 401)
+          msg = '未登录或会话已过期，请重新登录'
+        else if (status === 403)
+          msg = '没有权限执行该操作'
+        else if (err && err.message)
+          msg = '设置失败: ' + err.message
+        self.$message.error(msg)
+      }).finally(() => {
         self.switching = false
       })
     },
@@ -622,6 +635,7 @@ export default {
     bootstrap() {
       const self = this
       return this.$oui.call('tcp_probe', 'status').then(res => {
+        self.probeError = ''
         self.debugEnabled = (res && res.enabled !== undefined) ? !!res.enabled : true
         const probes = self.sortProbes(res)
         self.applyProbes(probes)
@@ -652,8 +666,10 @@ export default {
           })
         })
         return Promise.all(tasks)
-      }).catch(() => {
+      }).catch(err => {
         self.probes = []
+        const status = err && err.response && err.response.status
+        self.probeError = status === 404 ? '无法探测：服务器缺少 tcp-probe 模块' : '无法探测：无法连接设备服务'
       }).finally(() => {
         self.loading = false
         self.chartDirty = true
@@ -670,6 +686,7 @@ export default {
       return {
         ts: p.ts,
         state: p.state,
+        unprobeable: !!p.unprobeable,
         rtt_ms: p.rtt_ms,
         rtt_ewma_ms: p.rtt_ewma_ms,
         jitter_ms: p.jitter_ms,
@@ -689,6 +706,7 @@ export default {
       this.polling = true
       const self = this
       return this.$oui.call('tcp_probe', 'status').then(res => {
+        self.probeError = ''
         self.debugEnabled = (res && res.enabled !== undefined) ? !!res.enabled : self.debugEnabled
         if (!self.debugEnabled) {
           if (self.probes.length)
@@ -727,7 +745,11 @@ export default {
         })
         if (appended || hasRemovedLink)
           self.chartDirty = true
-      }).catch(() => {}).finally(() => {
+      }).catch(err => {
+        const status = err && err.response && err.response.status
+        if (status === 404)
+          self.probeError = '无法探测：服务器缺少 tcp-probe 模块'
+      }).finally(() => {
         self.polling = false
       })
     },
@@ -737,7 +759,7 @@ export default {
       const segments = []
       let current = null
       list.forEach(s => {
-        const state = STATE_TEXT[s.state] ? s.state : 'down'
+        const state = s.unprobeable ? 'unprobeable' : (STATE_TEXT[s.state] ? s.state : 'down')
         if (current && current.state === state) {
           current.weight += 1
           return
@@ -1053,7 +1075,7 @@ export default {
         }
         if (s.ts < minTs)
           continue
-        if (s.state === 'down') {
+        if (s.state === 'down' || s.unprobeable) {
           data.push([s.ts * 1000, null])
           continue
         }
@@ -1517,18 +1539,20 @@ export default {
       }
       return option
     },
-    stateClass(state) {
+    stateClass(state, unprobeable) {
+      if (unprobeable)
+        return 'unprobeable'
       if (state === 'up')
         return 'up'
       if (state === 'degraded')
         return 'degraded'
       return 'down'
     },
-    stateLabel(state) {
-      return STATE_TEXT[this.stateClass(state)] || '离线'
+    stateLabel(state, unprobeable) {
+      return STATE_TEXT[this.stateClass(state, unprobeable)] || '离线'
     },
-    tagType(state) {
-      return STATE_TAG[this.stateClass(state)] || 'danger'
+    tagType(state, unprobeable) {
+      return STATE_TAG[this.stateClass(state, unprobeable)] || 'danger'
     },
     displayName(p) {
       return p && p.name === 'omrvpn' ? '聚合隧道' : (p ? p.name : '')
@@ -1536,7 +1560,7 @@ export default {
     showProbeChart(p) {
       if (!p || !p.name)
         return false
-      if (this.stateClass(p.state) === 'down')
+      if (p.unprobeable || this.stateClass(p.state) === 'down')
         return false
       return (this.sampleCounts[p.name] || 0) > 0
     },
@@ -1549,7 +1573,7 @@ export default {
       return Number(v).toFixed(digits) + (suffix || '')
     },
     calcMosDetail(p) {
-      if (!p || p.state === 'down')
+      if (!p || p.state === 'down' || p.unprobeable)
         return { mos: null, rtt: null, loss: null }
       const samples = this.histories[p.name] || []
       const endTs = p.ts || (samples.length ? samples[samples.length - 1].ts : 0)
@@ -1773,6 +1797,7 @@ export default {
 .omr-debug-page .od-state-band .seg.up { background: #2f9e76; }
 .omr-debug-page .od-state-band .seg.degraded { background: #d89a12; }
 .omr-debug-page .od-state-band .seg.down { background: #d65a5a; }
+.omr-debug-page .od-state-band .seg.unprobeable { background: #9ca3af; }
 
 .od-zoom-dialog {
   max-width: 1480px;
@@ -1914,6 +1939,7 @@ export default {
 .od-zoom-dialog .od-state-band .seg.up { background: #2f9e76; }
 .od-zoom-dialog .od-state-band .seg.degraded { background: #d89a12; }
 .od-zoom-dialog .od-state-band .seg.down { background: #d65a5a; }
+.od-zoom-dialog .od-state-band .seg.unprobeable { background: #9ca3af; }
 
 @media (max-width: 900px) {
   .omr-debug-page .od-legend {

@@ -75,6 +75,7 @@ end
 -- 当前链路探测实时状态（来自 tcp-probe 守护进程写入的 JSONL）
 function M.status(params)
     local enabled = uci_enabled()
+    local running = service_running()
     local probes = {}
     local seen = {}
     if enabled then
@@ -108,7 +109,8 @@ function M.status(params)
                     loss_pct = 0.0,
                     servers = {},
                     ts = 0,
-                    configured = true
+                    configured = true,
+                    unprobeable = not running
                 }
             end
         end
@@ -116,7 +118,7 @@ function M.status(params)
     return {
         updated = os.time(),
         enabled = enabled,
-        running = service_running(),
+        running = running,
         probes = probes
     }
 end

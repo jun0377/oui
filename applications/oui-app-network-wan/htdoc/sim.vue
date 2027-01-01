@@ -2394,7 +2394,6 @@ export default {
         yAxis: zone.max
       }))
       const textColor = cssVarColor('--el-text-color-secondary', '#6b7280')
-      const splitColor = cssVarColor('--el-border-color-lighter', '#ebeef5')
       const timeSpan = data.length > 1 ? data[data.length - 1][0] - data[0][0] : 0
       const showSeconds = timeSpan > 0 && timeSpan < 5 * 60 * 1000
       const minInterval = timeSpan > 0 ? Math.max(1000, Math.floor(timeSpan / 4 / 1000) * 1000) : 0
@@ -2424,7 +2423,7 @@ export default {
             const display = val === null || val === undefined ? '-' : val
             const quality = getSignalQuality(metric, val)
             const qualityText = quality.tone !== 'unknown' ? `（${quality.label}）` : ''
-            return `${timeText}　${meta.name}: ${display} ${meta.unit}${qualityText}`
+            return `${timeText} ${meta.name}: ${display} ${meta.unit}${qualityText}`
           }
         },
         xAxis: {

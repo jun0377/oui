@@ -10,3 +10,5 @@ APP_TITLE:=Debug
 APP_NAME:=debug
 
 include ../../oui.mk
+
+# call BuildPackage - OpenWrt buildroot signature

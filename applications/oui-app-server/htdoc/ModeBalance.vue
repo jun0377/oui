@@ -268,9 +268,9 @@ export default {
         animationDuration: 300,
         tooltip: hasData
           ? {
-              trigger: 'item',
-              formatter: params => `${params.name}<br/>连接数: ${params.value} (${params.percent}%)`
-            }
+            trigger: 'item',
+            formatter: params => `${params.name}<br/>连接数: ${params.value} (${params.percent}%)`
+          }
           : { show: false },
         series: [{
           type: 'pie',
