@@ -270,16 +270,48 @@ function M.getServerPort()
     return get_vps_port()
 end
 
+local function to_bool(value, default)
+    if value == nil then
+        return default
+    end
+    if value == true or value == 1 or value == '1' or value == 'true' then
+        return true
+    end
+    if value == false or value == 0 or value == '0' or value == 'false' then
+        return false
+    end
+    return default
+end
+
+local function mptcp_endpoint_available()
+    local bin = io.open('/usr/sbin/mptcp-endpoint', 'r')
+    local init = io.open('/etc/init.d/mptcp-endpoint', 'r')
+    local ok = (bin ~= nil) and (init ~= nil)
+    if bin then bin:close() end
+    if init then init:close() end
+    return ok
+end
+
 -- 获取聚合模式配置: 服务器IP/端口 + 传输模式(仅 mqvpn->udp, 其余默认 tcp)
 function M.getAggregateConfig()
     local c = uci.cursor()
     local vpn = c:get('openmptcprouter', 'settings', 'vpn')
+    local transport = (vpn == 'mqvpn') and 'udp' or 'tcp'
+    local me_enabled = c:get('mptcp-endpoint', 'settings', 'enabled')
+    local me_available = mptcp_endpoint_available()
+    -- 排除差链路仅 TCP 模式且固件已安装 mptcp-endpoint 时可用；未显式配置时 TCP 默认开启
+    local exclude_bad_links = false
+    if me_available and transport == 'tcp' then
+        exclude_bad_links = (me_enabled ~= '0')
+    end
 
     return {
         ip = c:get('openmptcprouter', 'vps', 'ip') or '',
         port = tonumber(get_vps_port()) or 0,
         -- 默认使用 TCP: 只有 mqvpn 是 UDP, 未配置时也按 TCP(selfvpn) 处理
-        transport = (vpn == 'mqvpn') and 'udp' or 'tcp'
+        transport = transport,
+        excludeBadLinks = exclude_bad_links,
+        mptcpEndpointAvailable = me_available
     }
 end
 
@@ -317,8 +349,15 @@ function M.applyAggregateConfig(params)
         mode = 'aggregate'
     end
 
+    -- 排除差链路开关：仅 TCP 模式且固件已安装 mptcp-endpoint 时可用
+    local me_available = mptcp_endpoint_available()
+    local exclude_bad_links = to_bool(params.excludeBadLinks, transport == 'tcp')
+    if transport ~= 'tcp' or not me_available then
+        exclude_bad_links = false
+    end
+
     local server_ip = tostring(params.ip)
-    log.info('apply aggregate config: mode=', mode, ' ip=', server_ip, ' port=', server_port, ' vpn=', vpn)
+    log.info('apply aggregate config: mode=', mode, ' ip=', server_ip, ' port=', server_port, ' vpn=', vpn, ' excludeBadLinks=', tostring(exclude_bad_links))
 
     -- 服务器地址下发到各 VPN 后端(内部各自 commit)
     setVPSip(server_ip)
@@ -348,6 +387,22 @@ function M.applyAggregateConfig(params)
         exec(string.format(
             'uci -q set port.vps_api.port=%s >/dev/null 2>&1; uci -q commit port >/dev/null 2>&1',
             tostring(server_port)))
+    end
+
+    -- 同步“排除差链路”开关到 mptcp-endpoint 服务（未安装该包时跳过）
+    if me_available then
+        local me_enabled = exclude_bad_links and '1' or '0'
+        exec("uci -q set mptcp-endpoint.settings.enabled='" .. me_enabled ..
+            "' >/dev/null 2>&1; uci -q commit mptcp-endpoint >/dev/null 2>&1")
+        if exclude_bad_links then
+            exec('/etc/init.d/mptcp-endpoint enable >/dev/null 2>&1; /etc/init.d/mptcp-endpoint start >/dev/null 2>&1')
+        else
+            exec('/etc/init.d/mptcp-endpoint stop >/dev/null 2>&1')
+            -- 关闭接管后恢复正常 mptcp init 对 endpoint 的管理
+            if mode == 'aggregate' then
+                exec_async('sleep 2; /etc/init.d/mptcp reload')
+            end
+        end
     end
 
     -- 配置变化后由 openmptcprouter-vps 重新下发配置并重启相关服务

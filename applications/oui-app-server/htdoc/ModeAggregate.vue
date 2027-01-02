@@ -22,11 +22,22 @@
                 v-model="ServerConfig.transport"
                 class="transport-group"
                 aria-labelledby="aggregate-transport-label"
-                @change="markUnsavedChanges"
+                @change="handleTransportChange"
               >
                 <el-radio value="tcp">TCP</el-radio>
                 <el-radio value="udp">UDP</el-radio>
               </el-radio-group>
+            </div>
+          </el-form-item>
+
+          <el-form-item v-if="ServerConfig.mptcpEndpointAvailable" :label="$t('排除差链路')">
+            <div class="exclude-row">
+              <el-switch
+                v-model="ServerConfig.excludeBadLinks"
+                :disabled="ServerConfig.transport !== 'tcp'"
+                @change="markUnsavedChanges"
+              />
+              <span class="exclude-hint">{{ $t('仅 TCP 模式可用，自动将质量差的链路降级或排除出聚合主用') }}</span>
             </div>
           </el-form-item>
 
@@ -72,7 +83,9 @@ export default {
         ip: '',
         // 服务器端口默认 65500, 实际以服务端配置为准
         port: 65500,
-        transport: 'tcp'
+        transport: 'tcp',
+        excludeBadLinks: false,
+        mptcpEndpointAvailable: false
       },
       // 服务器状态
       serverStatus: {
@@ -218,6 +231,12 @@ export default {
         const transport = String(config.transport || '').trim().toLowerCase()
         // 默认使用 TCP: 只有明确返回 udp 才切换到 UDP
         this.ServerConfig.transport = transport === 'udp' ? 'udp' : 'tcp'
+        // 排除差链路仅在固件安装了 mptcp-endpoint 且 TCP 模式下可用/默认开启
+        const meAvailable = config.mptcpEndpointAvailable === true
+        this.ServerConfig.mptcpEndpointAvailable = meAvailable
+        this.ServerConfig.excludeBadLinks = (!meAvailable || transport === 'udp')
+          ? false
+          : config.excludeBadLinks !== false
         this.hasUnsavedChanges = false
         this.$oui.setUnsaved(false)
       }).catch(() => {})
@@ -279,7 +298,9 @@ export default {
         mode: 'aggregate',
         ip: this.ServerConfig.ip,
         port: this.ServerConfig.port,
-        transport: this.ServerConfig.transport
+        transport: this.ServerConfig.transport,
+        excludeBadLinks: this.ServerConfig.mptcpEndpointAvailable === true &&
+          this.ServerConfig.transport === 'tcp' && this.ServerConfig.excludeBadLinks === true
       }
       this.serverStatus.checked = false
       this.serverStatus.connected = false
@@ -405,6 +426,12 @@ export default {
       this.ServerConfig.ip = this.normalizeServerIp(value)
       this.markUnsavedChanges()
     },
+    handleTransportChange() {
+      // 仅在固件安装了 mptcp-endpoint 时，切到 TCP 默认开启；切到 UDP 关闭且不可用
+      this.ServerConfig.excludeBadLinks =
+        this.ServerConfig.mptcpEndpointAvailable === true && this.ServerConfig.transport === 'tcp'
+      this.markUnsavedChanges()
+    },
     markUnsavedChanges() {
       this.hasUnsavedChanges = true
       this.$oui.setUnsaved(true)
@@ -504,6 +531,19 @@ export default {
   align-items: center;
   flex-wrap: wrap;
   gap: var(--oui-space-4);
+}
+
+.exclude-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--oui-space-3);
+}
+
+.exclude-hint {
+  color: var(--oui-text-3);
+  font-size: var(--oui-font-caption);
+  line-height: 1.5;
 }
 
 :deep(.transport-group .el-radio) {
